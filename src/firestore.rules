@@ -24,7 +24,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.role == 'user';
+      allow create: if isOwner(userId);
       allow update: if isOwner(userId);
       allow delete: if isAdmin();
     }
@@ -68,7 +68,7 @@ service cloud.firestore {
      */
     match /registrationLogs/{registrationLogId} {
       allow get, list, delete: if isAdmin();
-      allow create: if isSignedIn();
+      allow create: if true;
       allow update: if false;
     }
     
@@ -89,5 +89,4 @@ service cloud.firestore {
     }
   }
 }
-
     

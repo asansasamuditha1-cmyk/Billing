@@ -1,29 +1,25 @@
 
 'use client';
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile } from 'firebase/auth';
-import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth, updateDocumentNonBlocking, useStorage } from '@/firebase';
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
+import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import Image from 'next/image';
 
 import Header from '@/components/header';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Barcode, History, User as UserIcon, LogOut, LayoutDashboard, UploadCloud } from 'lucide-react';
+import { Barcode, History, User as UserIcon, LogOut, LayoutDashboard } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { signOut } from 'firebase/auth';
-import { Progress } from '@/components/ui/progress';
-
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, { message: 'Current password is required.' }),
@@ -41,15 +37,9 @@ export default function ProfilePage() {
   const router = useRouter();
   const auth = useAuth();
   const firestore = useFirestore();
-  const storage = useStorage();
   const { toast } = useToast();
   
   const [isPasswordLoading, setPasswordLoading] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
 
   const userDocQuery = useMemoFirebase(() => {
     if (!firestore || !user) return null;
@@ -61,18 +51,6 @@ export default function ProfilePage() {
   const { register, handleSubmit, reset, formState: { errors } } = useForm<PasswordFormValues>({
     resolver: zodResolver(passwordSchema),
   });
-  
-  useEffect(() => {
-    if (selectedFile) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPreviewUrl(reader.result as string);
-      };
-      reader.readAsDataURL(selectedFile);
-    } else {
-      setPreviewUrl(null);
-    }
-  }, [selectedFile]);
 
   const handleLogout = async () => {
     if (auth) {
@@ -108,64 +86,6 @@ export default function ProfilePage() {
     } finally {
       setPasswordLoading(false);
     }
-  };
-  
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (event.target.files && event.target.files[0]) {
-      const file = event.target.files[0];
-      // Basic validation
-      if (!file.type.startsWith('image/')) {
-        toast({ variant: 'destructive', title: 'Invalid File Type', description: 'Please select an image file.' });
-        return;
-      }
-      if (file.size > 5 * 1024 * 1024) { // 5MB limit
-         toast({ variant: 'destructive', title: 'File Too Large', description: 'Please select an image smaller than 5MB.' });
-        return;
-      }
-      setSelectedFile(file);
-    }
-  };
-  
-  const handleSaveProfilePicture = async () => {
-    if (!selectedFile || !user) return;
-    
-    setUploadProgress(0);
-    const storageRef = ref(storage, `profile-pictures/${user.uid}/${selectedFile.name}`);
-    const uploadTask = uploadBytesResumable(storageRef, selectedFile);
-    
-    uploadTask.on(
-      'state_changed',
-      (snapshot) => {
-        const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-        setUploadProgress(progress);
-      },
-      (error) => {
-        console.error("Upload failed", error);
-        toast({ variant: 'destructive', title: 'Upload Failed', description: 'Could not upload profile picture. Please try again.' });
-        setUploadProgress(null);
-      },
-      async () => {
-        try {
-            const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-            await updateProfile(user, { photoURL: downloadURL });
-            
-            // Also update the firestore user document if it exists
-            if (userData) {
-                const userDocRef = doc(firestore, 'users', user.uid);
-                updateDocumentNonBlocking(userDocRef, { photoURL: downloadURL });
-            }
-
-            toast({ title: 'Success', description: 'Profile picture updated!' });
-        } catch (error) {
-            console.error("Failed to update profile", error);
-            toast({ variant: 'destructive', title: 'Update Failed', description: 'Failed to save the new profile picture URL.' });
-        } finally {
-            setUploadProgress(null);
-            setSelectedFile(null);
-            setPreviewUrl(null);
-        }
-      }
-    );
   };
 
   if (isUserLoading || !user || isUserDocLoading) {
@@ -227,29 +147,10 @@ export default function ProfilePage() {
                     <div className="flex flex-col items-center space-y-4">
                         <div className="relative">
                             <Avatar className="h-32 w-32">
-                               <AvatarImage src={previewUrl || user.photoURL || undefined} />
+                               <AvatarImage src={user.photoURL || undefined} />
                                 <AvatarFallback className="text-4xl">{userData?.firstName?.charAt(0) || user.email?.charAt(0).toUpperCase()}</AvatarFallback>
                             </Avatar>
-                            <Button size="icon" className="absolute bottom-0 right-0 rounded-full" onClick={() => fileInputRef.current?.click()}>
-                                <UploadCloud className="h-5 w-5"/>
-                                <span className="sr-only">Change picture</span>
-                            </Button>
-                            <Input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="image/*" />
                         </div>
-                        
-                        {selectedFile && (
-                            <div className="w-full max-w-sm text-center">
-                                <p className="text-sm text-muted-foreground truncate mb-2">{selectedFile.name}</p>
-                                {uploadProgress !== null ? (
-                                    <Progress value={uploadProgress} className="w-full" />
-                                ) : (
-                                    <div className="flex gap-2 justify-center">
-                                        <Button onClick={handleSaveProfilePicture}>Save Picture</Button>
-                                        <Button variant="outline" onClick={() => setSelectedFile(null)}>Cancel</Button>
-                                    </div>
-                                )}
-                            </div>
-                        )}
                         
                         <div className="text-center">
                             <p className="font-semibold text-2xl">{userData?.firstName} {userData?.lastName}</p>
@@ -312,5 +213,3 @@ export default function ProfilePage() {
     </div>
   );
 }
-
-    
