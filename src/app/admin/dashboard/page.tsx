@@ -609,5 +609,3 @@ export default function AdminDashboardPage() {
     </>
   );
 }
-
-    

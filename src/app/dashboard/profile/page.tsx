@@ -69,7 +69,7 @@ export default function ProfilePage() {
   };
 
   const handleUpload = () => {
-    if (!selectedFile || !user) return;
+    if (!selectedFile || !user || !storage) return;
 
     const storageRef = ref(storage, `profile-pictures/${user.uid}/${selectedFile.name}`);
     const uploadTask = uploadBytesResumable(storageRef, selectedFile);
@@ -91,6 +91,7 @@ export default function ProfilePage() {
       },
       () => {
         getDownloadURL(uploadTask.snapshot.ref).then(async (downloadURL) => {
+          if (!user) return;
           await updateProfile(user, { photoURL: downloadURL });
           toast({
             title: 'Success!',
@@ -99,6 +100,8 @@ export default function ProfilePage() {
           setUploadProgress(null);
           setSelectedFile(null);
           setPreviewUrl(null);
+          // Manually trigger a re-render or state update if needed, as auth state takes time to propagate
+          router.refresh(); 
         });
       }
     );
@@ -293,5 +296,3 @@ export default function ProfilePage() {
     </div>
   );
 }
-
-    
