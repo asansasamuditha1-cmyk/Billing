@@ -68,22 +68,38 @@ export default function BillingSystem() {
   const addToCart = (productId: string, quantity: number) => {
     if (!products) return;
     const productToAdd = products.find(p => p.id === productId);
-    if (!productToAdd) return;
+    if (!productToAdd) {
+        toast({ title: "Product not found", variant: "destructive" });
+        return;
+    }
 
-    setCart(prevCart => {
-      const existingItem = prevCart.find(item => item.id === productToAdd.id);
-      if (existingItem) {
-        return prevCart.map(item =>
-          item.id === productToAdd.id ? { ...item, quantity: item.quantity + quantity } : item
-        );
-      }
-      return [...prevCart, { ...productToAdd, quantity }];
-    });
+    const existingItem = cart.find(item => item.id === productId);
+    const currentQuantityInCart = existingItem ? existingItem.quantity : 0;
+    const requestedTotalQuantity = currentQuantityInCart + quantity;
+
+    if (requestedTotalQuantity > productToAdd.stock) {
+        toast({
+            title: "Insufficient Stock",
+            description: `Only ${productToAdd.stock} units of ${productToAdd.name} available.`,
+            variant: "destructive",
+        });
+        return;
+    }
+
+    if (existingItem) {
+        setCart(prevCart => prevCart.map(item =>
+            item.id === productId ? { ...item, quantity: item.quantity + quantity } : item
+        ));
+    } else {
+        setCart(prevCart => [...prevCart, { ...productToAdd, quantity }]);
+    }
+    
     toast({
-      title: "Item Added",
-      description: `${quantity} x ${productToAdd.name} has been added to the cart.`,
+        title: "Item Added",
+        description: `${quantity} x ${productToAdd.name} has been added to the cart.`,
     });
-  };
+};
+
 
   const handleAddProductManually = () => {
     if (!manualProductId) {
@@ -109,8 +125,28 @@ export default function BillingSystem() {
 
 
   const updateQuantity = (productId: string, newQuantity: number) => {
+    const productInCart = cart.find(item => item.id === productId);
+    if (!productInCart) return;
+  
+    const productInfo = products?.find(p => p.id === productId);
+    if (!productInfo) return;
+  
+    if (newQuantity > productInfo.stock) {
+      toast({
+        title: "Insufficient Stock",
+        description: `Only ${productInfo.stock} units of ${productInfo.name} available.`,
+        variant: "destructive",
+      });
+      return;
+    }
+  
     if (newQuantity <= 0) {
       setCart(prevCart => prevCart.filter(item => item.id !== productId));
+      toast({
+        title: "Item Removed",
+        description: `${productInCart.name} has been removed from the cart.`,
+        variant: "destructive"
+      });
     } else {
       setCart(prevCart =>
         prevCart.map(item =>
