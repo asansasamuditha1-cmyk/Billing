@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import {
   Barcode, PlusCircle, MinusCircle, Trash2, X, TicketPercent,
-  Banknote, CreditCard, Smartphone, Printer, RotateCw, ShoppingCart, Info, ShoppingBag, Download, Coins
+  Banknote, CreditCard, Smartphone, Printer, RotateCw, ShoppingCart, Info, ShoppingBag, Download, Coins, Package
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -53,6 +53,18 @@ export default function BillingSystem() {
   const [manualProductId, setManualProductId] = useState<string | null>(null);
   const [manualQuantity, setManualQuantity] = useState(1);
   const receiptRef = useRef<HTMLDivElement>(null);
+
+  const selectedProductInfo = useMemo(() => {
+    if (!manualProductId || !products) return null;
+    return products.find(p => p.id === manualProductId) || null;
+  }, [manualProductId, products]);
+
+  const remainingStock = useMemo(() => {
+    if (!selectedProductInfo) return null;
+    const itemInCart = cart.find(item => item.id === selectedProductInfo.id);
+    return selectedProductInfo.stock - (itemInCart?.quantity || 0);
+  }, [selectedProductInfo, cart]);
+
 
   const addToCart = (productId: string, quantity: number) => {
     if (!products) return;
@@ -398,18 +410,27 @@ export default function BillingSystem() {
                   </SelectContent>
                 </Select>
               </div>
+              
+              {remainingStock !== null && (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Package className="h-4 w-4" />
+                    <span>{remainingStock} units available</span>
+                </div>
+              )}
+
               <div className="space-y-2">
                 <Label htmlFor="quantity-input">Quantity</Label>
                 <div className="flex items-center gap-2">
-                  <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setManualQuantity(q => Math.max(0, q - 1))}>
+                  <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setManualQuantity(q => Math.max(1, q - 1))}>
                     <MinusCircle className="w-4 h-4" />
                   </Button>
                   <Input
                     id="quantity-input"
                     type="number"
                     value={manualQuantity}
-                    onChange={e => setManualQuantity(parseFloat(e.target.value) || 0)}
+                    onChange={e => setManualQuantity(parseFloat(e.target.value) || 1)}
                     className="text-center"
+                    min="1"
                   />
                   <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setManualQuantity(q => q + 1)}>
                     <PlusCircle className="w-4 h-4" />
