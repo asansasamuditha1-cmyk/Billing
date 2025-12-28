@@ -17,7 +17,6 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from '@/hooks/use-toast';
 
 
-// Extend the user type to include Firestore timestamp types
 interface UserWithTimestamps extends Omit<FirebaseUserType, 'registrationDate' | 'lastLogin'> {
   registrationDate?: { toDate: () => Date };
   lastLogin?: { toDate: () => Date };
@@ -34,42 +33,41 @@ export default function UserManagementPage() {
   const [isVerifying, setIsVerifying] = useState(true);
 
   useEffect(() => {
-    if (isUserLoading) return;
+    if (isUserLoading) {
+      return;
+    }
     if (!user) {
       router.push('/admin/login');
       return;
     }
-    if (user && firestore) {
-      const checkAdmin = async () => {
-        setIsVerifying(true);
-        try {
-          const adminDocRef = doc(firestore, 'roles_admin', user.uid);
-          const adminDoc = await getDoc(adminDocRef);
-          if (adminDoc.exists()) {
-            setIsAdmin(true);
-          } else {
-             toast({
-              title: 'Access Denied',
-              description: 'You do not have administrative privileges.',
-              variant: 'destructive',
-            });
-            if (auth) await signOut(auth);
-            router.push('/login');
+    if (firestore) {
+      const adminDocRef = doc(firestore, 'roles_admin', user.uid);
+      getDoc(adminDocRef).then(docSnap => {
+        if (docSnap.exists()) {
+          setIsAdmin(true);
+        } else {
+          toast({
+            title: 'Access Denied',
+            description: 'You do not have administrative privileges.',
+            variant: 'destructive',
+          });
+          if (auth) {
+            signOut(auth);
           }
-        } catch (error) {
-           console.error("Error checking admin status:", error);
-            toast({
-              title: 'Error',
-              description: 'Could not verify admin status.',
-              variant: 'destructive',
-            });
-            if (auth) await signOut(auth);
-            router.push('/login');
-        } finally {
-            setIsVerifying(false);
+          router.push('/login');
         }
-      };
-      checkAdmin();
+      }).catch(error => {
+        console.error("Error checking admin status:", error);
+        toast({
+          title: 'Error',
+          description: 'Could not verify admin status.',
+          variant: 'destructive',
+        });
+        if (auth) signOut(auth);
+        router.push('/login');
+      }).finally(() => {
+        setIsVerifying(false);
+      });
     }
   }, [user, isUserLoading, router, firestore, auth, toast]);
 
@@ -138,6 +136,14 @@ export default function UserManagementPage() {
         <div>Loading & Verifying Access...</div>
       </div>
     );
+  }
+
+  if (!isAdmin) {
+      return (
+          <div className="flex h-screen items-center justify-center">
+            <div>Redirecting...</div>
+          </div>
+      )
   }
 
   return (
@@ -252,3 +258,5 @@ export default function UserManagementPage() {
     </>
   );
 }
+
+    

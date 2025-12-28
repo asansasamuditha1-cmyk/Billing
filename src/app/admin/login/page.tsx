@@ -67,14 +67,11 @@ export default function AdminLoginPage() {
       );
       const user = userCredential.user;
 
-      // This is the critical check for admin privileges.
       const adminDocRef = doc(firestore, 'roles_admin', user.uid);
       const adminDoc = await getDoc(adminDocRef);
 
-      // If the user is NOT in the admin roles collection, deny access.
       if (!adminDoc.exists()) {
         if (auth.currentUser) {
-          // Sign out the user immediately as they are not an authorized admin.
           await auth.signOut();
         }
         toast({
@@ -86,9 +83,8 @@ export default function AdminLoginPage() {
         return;
       }
       
-      // If the user IS an admin, update their last login and redirect.
       const userDocRef = doc(firestore, 'users', user.uid);
-      setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
+      await setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
 
       toast({
         title: 'Admin Login Successful',
@@ -182,3 +178,5 @@ export default function AdminLoginPage() {
     </div>
   );
 }
+
+    

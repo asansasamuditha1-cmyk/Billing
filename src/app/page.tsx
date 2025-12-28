@@ -11,35 +11,34 @@ export default function Home() {
   const { user, isUserLoading } = useUser();
   const router = useRouter();
   const firestore = useFirestore();
-  const [isVerifying, setIsVerifying] = useState(true);
-  const [isAllowedToView, setIsAllowedToView] = useState(false);
+  const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'user' | 'unauthenticated'>('loading');
 
   useEffect(() => {
     if (isUserLoading) {
       return; 
     }
     if (!user) {
+      setAuthStatus('unauthenticated');
       router.push('/login');
       return;
     }
-    if (firestore && user) {
+    if (firestore) {
       const adminDocRef = doc(firestore, 'roles_admin', user.uid);
       getDoc(adminDocRef).then(adminDoc => {
         if (adminDoc.exists()) {
+          setAuthStatus('admin');
           router.push('/admin/dashboard');
         } else {
-          setIsAllowedToView(true);
+          setAuthStatus('user');
         }
-        setIsVerifying(false);
       }).catch(() => {
-        // If there's an error (e.g. permissions), assume not admin
-        setIsAllowedToView(true);
-        setIsVerifying(false);
+        // If there's an error (e.g. permissions), assume not admin for safety
+        setAuthStatus('user');
       });
     }
   }, [user, isUserLoading, router, firestore]);
 
-  if (isUserLoading || isVerifying || !isAllowedToView) {
+  if (authStatus !== 'user') {
     return (
       <div className="flex h-screen items-center justify-center no-print">
         <div>Loading...</div>
@@ -56,3 +55,5 @@ export default function Home() {
     </div>
   );
 }
+
+    

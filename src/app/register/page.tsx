@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, serverTimestamp, writeBatch, collection } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
 
 const registerSchema = z
@@ -79,7 +79,6 @@ export default function RegisterPage() {
 
       const batch = writeBatch(firestore);
 
-      // Create the main user document in the `users` collection
       const userDocRef = doc(firestore, 'users', user.uid);
       const userData = {
         id: user.uid,
@@ -89,11 +88,10 @@ export default function RegisterPage() {
         lastName: data.lastName,
         registrationDate: serverTimestamp(),
         lastLogin: serverTimestamp(),
-        role: 'user', // Explicitly set role to 'user' for standard registration
+        role: 'user',
       };
       batch.set(userDocRef, userData);
 
-      // Create a log entry for successful registration
       const successLogRef = doc(collection(firestore, 'registrationLogs'));
       batch.set(successLogRef, {
         userId: user.uid,
@@ -113,7 +111,6 @@ export default function RegisterPage() {
     } catch (error: any) {
       console.error('Registration Error:', error);
       
-      // Log failed registration attempts
       const failLogRef = doc(collection(firestore, 'registrationLogs'));
       const failLogData = {
         registrationTime: serverTimestamp(),
@@ -123,10 +120,13 @@ export default function RegisterPage() {
         attemptedEmail: data.email
       };
       
-      // Use a new batch for the failure log to avoid conflicts
-      const failBatch = writeBatch(firestore);
-      failBatch.set(failLogRef, failLogData);
-      await failBatch.commit();
+      try {
+        const failBatch = writeBatch(firestore);
+        failBatch.set(failLogRef, failLogData);
+        await failBatch.commit();
+      } catch (logError) {
+          console.error("Failed to write failure log:", logError);
+      }
 
       toast({
         variant: 'destructive',
@@ -201,3 +201,5 @@ export default function RegisterPage() {
     </div>
   );
 }
+
+    

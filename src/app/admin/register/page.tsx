@@ -79,7 +79,6 @@ export default function AdminRegisterPage() {
 
       const batch = writeBatch(firestore);
 
-      // Create the main user document in the `users` collection
       const userDocRef = doc(firestore, 'users', user.uid);
       const userData = {
         id: user.uid,
@@ -89,15 +88,13 @@ export default function AdminRegisterPage() {
         lastName: data.lastName,
         registrationDate: serverTimestamp(),
         lastLogin: serverTimestamp(),
-        role: 'admin', // Explicitly set role to 'admin'
+        role: 'admin',
       };
       batch.set(userDocRef, userData);
 
-      // Create the admin role document in the `roles_admin` collection
       const adminRoleRef = doc(firestore, 'roles_admin', user.uid);
       batch.set(adminRoleRef, { createdAt: serverTimestamp(), userId: user.uid });
       
-      // Log the successful admin registration
       const logRef = doc(collection(firestore, 'registrationLogs'));
       batch.set(logRef, {
         userId: user.uid,
@@ -105,7 +102,7 @@ export default function AdminRegisterPage() {
         userAgent: navigator.userAgent,
         successful: true,
         attemptedEmail: data.email,
-        isAdmin: true, // Add a flag for admin registration
+        isAdmin: true,
       });
 
       await batch.commit();
@@ -129,9 +126,13 @@ export default function AdminRegisterPage() {
         isAdmin: true,
       };
 
-      const failBatch = writeBatch(firestore);
-      failBatch.set(failLogRef, failLogData);
-      await failBatch.commit();
+      try {
+        const failBatch = writeBatch(firestore);
+        failBatch.set(failLogRef, failLogData);
+        await failBatch.commit();
+      } catch (logError) {
+        console.error("Failed to write failure log:", logError);
+      }
 
       toast({
         variant: 'destructive',
@@ -206,3 +207,5 @@ export default function AdminRegisterPage() {
     </div>
   );
 }
+
+    

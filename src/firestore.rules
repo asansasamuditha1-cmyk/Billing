@@ -1,9 +1,10 @@
 
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper Functions
+    // HELPER FUNCTIONS
     function isSignedIn() {
       return request.auth != null;
     }
@@ -15,98 +16,65 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
-    
-    // Incoming user data must match the user's UID and have the correct role.
-    function isCreatingOwnUserDoc(userId) {
-      return isOwner(userId)
-        && request.resource.data.id == userId
-        && request.resource.data.role == 'user';
-    }
-    
-    // Incoming admin data must match the user's UID and have the correct role.
-    function isCreatingOwnAdminDoc(userId) {
-      return isOwner(userId) 
-        && request.resource.data.id == userId 
-        && request.resource.data.role == 'admin';
+
+    function isCreatingOwnDoc(userId, role) {
+        let isCorrectRole = request.resource.data.role == role;
+        let isIdMatching = request.resource.data.id == userId;
+        return isOwner(userId) && isCorrectRole && isIdMatching;
     }
 
-    // Rules for the `users` collection
+    // USER PROFILES
     match /users/{userId} {
-      // Admins can read any user document. Users can only read their own.
       allow read: if isOwner(userId) || isAdmin();
-      
-      // A user can create their own document if the data is valid.
-      allow create: if isCreatingOwnUserDoc(userId) || isCreatingOwnAdminDoc(userId);
-      
-      // A user can update their own document. This is the critical fix.
-      allow update: if isOwner(userId);
-      
-      // Only admins can delete user documents.
+      allow create: if isCreatingOwnDoc(userId, 'user') || isCreatingOwnDoc(userId, 'admin');
+      allow update: if isOwner(userId) || isAdmin();
       allow delete: if isAdmin();
     }
-    
-    // Rules for the `roles_admin` collection, which grants admin rights
+
+    // ADMIN ROLES
+    // This collection grants admin privileges. Existence of a doc means the user is an admin.
     match /roles_admin/{userId} {
-      // Any signed-in user can check if a user is an admin (e.g. client-side checks).
       allow get: if isSignedIn();
-      // Only admins can see the full list of other admins or delete them.
-      allow list, delete: if isAdmin();
-      // An admin can make another user an admin.
-      allow create: if isAdmin();
-      // Roles are granted by creation, not update. Disallow updates.
-      allow update: if false; 
+      allow list, delete, create: if isAdmin();
+      allow update: if false; // Roles are granted/revoked by creating/deleting, not updating.
     }
-    
-    // Rules for the `products` collection
+
+    // PRODUCTS
     match /products/{productId} {
-      // Any signed-in user (employee) can view product info.
-      allow get, list: if isSignedIn();
-      
-      // Only admins can add or remove products from the catalog.
+      allow read: if isSignedIn();
       allow create, delete: if isAdmin();
-      
-      // Admins can update any field. Authenticated users can only update stock.
+      // Allow stock updates by any user, and all updates by admins.
       allow update: if isAdmin() || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock']));
     }
 
-    // Rules for the `transactions` collection
-     match /transactions/{transactionId} {
-        // An admin can view any transaction. A user can only view their own.
-        allow get: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
-        // Only admins can list all transactions.
-        allow list: if isAdmin();
-        // A user can create a transaction for themselves.
-        allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-        // Only admins can delete transactions.
-        allow delete: if isAdmin();
-        // Transactions should be immutable once created.
-        allow update: if false;
-     }
+    // TRANSACTIONS
+    match /transactions/{transactionId} {
+      allow get: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow delete: if isAdmin();
+      allow update: if false; // Transactions are immutable.
+    }
 
-    // Rules for the `registrationLogs` collection
+    // REGISTRATION LOGS
     match /registrationLogs/{logId} {
-      // Only admins can read or delete registration logs.
       allow get, list, delete: if isAdmin();
-      // Allow anyone to create a registration log. This is crucial for logging failed attempts.
-      allow create: if true;
-      // Logs are immutable.
+      allow create: if true; // Allow anyone to create for logging failed attempts.
       allow update: if false;
     }
-    
-    // Rules for global application state
+
+    // APP STATE (e.g., cash in drawer)
     match /app_state/{stateId} {
-        // Only admins can read or modify app state (e.g., initial cash in drawer).
         allow read, write: if isAdmin();
     }
 
-    // Rules for cash discrepancy logs
+    // CASH DISCREPANCY LOGS
     match /cashDrawerLogs/{logId} {
-      // A user must be signed in and can only create logs for themselves.
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      // Only admins can view or delete the logs.
       allow get, list, delete: if isAdmin();
-      // Logs are immutable.
       allow update: if false;
     }
   }
 }
+
+    
