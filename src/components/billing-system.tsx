@@ -200,20 +200,20 @@ export default function BillingSystem() {
               <div key={item.id} className="flex justify-between items-center py-1 text-sm">
                 <div>
                   <p className="font-medium">{item.name}</p>
-                  <p className="text-muted-foreground">{item.quantity} x ${item.price.toFixed(2)}</p>
+                  <p className="text-muted-foreground">{item.quantity} x Rs.{item.price.toFixed(2)}</p>
                 </div>
-                <p>${(item.quantity * item.price).toFixed(2)}</p>
+                <p>Rs.{(item.quantity * item.price).toFixed(2)}</p>
               </div>
             ))}
           </ScrollArea>
           <Separator className="my-2" />
           <div className="space-y-1 text-sm">
-            <div className="flex justify-between"><span>Subtotal</span><span>${lastTransaction.subtotal.toFixed(2)}</span></div>
-            {lastTransaction.discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount</span><span>-${lastTransaction.discountAmount.toFixed(2)}</span></div>}
-            <div className="flex justify-between"><span>Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span>${lastTransaction.taxAmount.toFixed(2)}</span></div>
+            <div className="flex justify-between"><span>Subtotal</span><span>Rs.{lastTransaction.subtotal.toFixed(2)}</span></div>
+            {lastTransaction.discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount</span><span>-Rs.{lastTransaction.discountAmount.toFixed(2)}</span></div>}
+            <div className="flex justify-between"><span>Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span>Rs.{lastTransaction.taxAmount.toFixed(2)}</span></div>
           </div>
           <Separator className="my-2" />
-          <div className="flex justify-between font-bold text-lg"><span>Total</span><span>${lastTransaction.total.toFixed(2)}</span></div>
+          <div className="flex justify-between font-bold text-lg"><span>Total</span><span>Rs.{lastTransaction.total.toFixed(2)}</span></div>
           <Separator className="my-2" />
           <p className="text-center text-sm">Paid with: {lastTransaction.paymentMethod}</p>
           <p className="text-center text-xs mt-4">Thank you for shopping with us!</p>
@@ -254,14 +254,14 @@ export default function BillingSystem() {
                         </Avatar>
                         <div className="flex-1">
                           <p className="font-semibold">{item.name}</p>
-                          <p className="text-sm text-muted-foreground">${item.price.toFixed(2)}</p>
+                          <p className="text-sm text-muted-foreground">Rs.{item.price.toFixed(2)}</p>
                         </div>
                         <div className="flex items-center gap-2">
                           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, item.quantity - 1)}><MinusCircle className="w-4 h-4" /></Button>
                           <span className="font-medium w-4 text-center">{item.quantity}</span>
                           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, item.quantity + 1)}><PlusCircle className="w-4 h-4" /></Button>
                         </div>
-                        <p className="font-semibold w-20 text-right">${(item.price * item.quantity).toFixed(2)}</p>
+                        <p className="font-semibold w-20 text-right">Rs.{(item.price * item.quantity).toFixed(2)}</p>
                         <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive/70 hover:text-destructive" onClick={() => updateQuantity(item.id, 0)}><Trash2 className="w-4 h-4" /></Button>
                       </div>
                     ))}
@@ -337,12 +337,12 @@ export default function BillingSystem() {
               </div>
               <Separator />
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between"><span>Subtotal</span><span className="font-medium">${subtotal.toFixed(2)}</span></div>
-                {discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount ({appliedDiscount.value}%)</span><span className="font-medium">-${discountAmount.toFixed(2)}</span></div>}
-                <div className="flex justify-between"><span>Sales Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span className="font-medium">${taxAmount.toFixed(2)}</span></div>
+                <div className="flex justify-between"><span>Subtotal</span><span className="font-medium">Rs.{subtotal.toFixed(2)}</span></div>
+                {discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount ({appliedDiscount.value}%)</span><span className="font-medium">-Rs.{discountAmount.toFixed(2)}</span></div>}
+                <div className="flex justify-between"><span>Sales Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span className="font-medium">Rs.{taxAmount.toFixed(2)}</span></div>
               </div>
               <Separator />
-              <div className="flex justify-between text-xl font-bold"><span>Total</span><span>${total.toFixed(2)}</span></div>
+              <div className="flex justify-between text-xl font-bold"><span>Total</span><span>Rs.{total.toFixed(2)}</span></div>
             </CardContent>
             <CardFooter>
               <Button size="lg" className="w-full" onClick={() => setPaymentDialogOpen(true)} disabled={cart.length === 0}>Complete Sale</Button>
@@ -359,7 +359,7 @@ export default function BillingSystem() {
           </DialogHeader>
           <div className="text-center py-4">
             <p className="text-sm text-muted-foreground">Total Amount Due</p>
-            <p className="text-4xl font-bold">${total.toFixed(2)}</p>
+            <p className="text-4xl font-bold">Rs.{total.toFixed(2)}</p>
           </div>
           <div className="grid grid-cols-3 gap-4">
             <Button variant="outline" className="flex-col h-20" onClick={() => processPayment('Cash')}>

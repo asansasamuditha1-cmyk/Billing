@@ -314,7 +314,7 @@ export default function AdminDashboardPage() {
                         <TableRow key={product.id}>
                           <TableCell className="font-medium">{product.name}</TableCell>
                           <TableCell>{product.barcode}</TableCell>
-                          <TableCell className="text-right">${product.price.toFixed(2)}</TableCell>
+                          <TableCell className="text-right">Rs.{product.price.toFixed(2)}</TableCell>
                           <TableCell className="text-right">{product.stock}</TableCell>
                           <TableCell className="text-center">
                             <Button variant="ghost" size="icon" className="text-destructive/70 hover:text-destructive" onClick={() => setProductToDelete(product)}>
