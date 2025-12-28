@@ -17,7 +17,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const auth = useAuth();
   const firestore = useFirestore();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export default function DashboardPage() {
     }
   };
 
-  if (isUserLoading || !user) {
+  if (isUserLoading || !user || !i18n.isInitialized) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div>Loading...</div>
