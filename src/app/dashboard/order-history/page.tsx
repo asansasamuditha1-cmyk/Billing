@@ -12,7 +12,8 @@ import { useAuth } from '@/firebase';
 import { collection, query, where, orderBy, doc, getDoc } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { ScrollArea, Separator } from '@/components/ui';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
 
 interface TransactionItem {
   id: string;

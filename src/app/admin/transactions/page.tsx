@@ -13,7 +13,8 @@ import { collection, doc, getDoc, query, orderBy } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
-import { ScrollArea, Separator } from '@/components/ui';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
 
 interface TransactionItem {
   id: string;
