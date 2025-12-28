@@ -36,7 +36,7 @@ export default function UserManagementPage() {
     return query(collection(firestore, 'users'), orderBy('registrationDate', 'desc'));
   }, [firestore]);
 
-  const { data: users, isLoading: usersLoading, error: usersError, setData: setUsers } = useCollection<UserWithTimestamps>(usersQuery);
+  const { data: users, isLoading: usersLoading, error: usersError } = useCollection<UserWithTimestamps>(usersQuery);
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -88,10 +88,6 @@ export default function UserManagementPage() {
             deleteDocumentNonBlocking(adminRoleRef);
         }
         
-        // This is an optimistic update. The UI will update before the data is actually deleted.
-        // The `useCollection` hook will eventually receive the update from Firestore and re-render.
-        setUsers(users.filter(u => u.id !== userToDelete.id));
-
         toast({
             title: "User Deleted",
             description: `User ${userToDelete.email} has been deleted.`,
