@@ -1,0 +1,313 @@
+'use client';
+import Header from '@/components/header';
+import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, useMemo } from 'react';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Receipt, ArrowLeft, Banknote, CreditCard, Smartphone } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { signOut } from 'firebase/auth';
+import { useAuth } from '@/firebase';
+import { collection, doc, getDoc, query, orderBy } from 'firebase/firestore';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
+import type { User as FirebaseUserType } from '@/docs/backend-types';
+import { ScrollArea, Separator } from '@/components/ui';
+
+interface TransactionItem {
+  id: string;
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+interface Transaction {
+  id: string;
+  userId: string;
+  createdAt: { toDate: () => Date };
+  total: number;
+  paymentMethod: string;
+  items: TransactionItem[];
+  cashTendered?: number;
+  changeDue?: number;
+}
+
+export default function TransactionAnalysisPage() {
+  const { user, isUserLoading } = useUser();
+  const router = useRouter();
+  const auth = useAuth();
+  const firestore = useFirestore();
+  const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+
+  const transactionsQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, 'transactions'), orderBy('createdAt', 'desc'));
+  }, [firestore]);
+
+  const { data: transactions, isLoading: transactionsLoading } = useCollection<Transaction>(transactionsQuery);
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/admin/login');
+      return;
+    }
+    if (user && firestore) {
+      const checkAdmin = async () => {
+        const adminDocRef = doc(firestore, 'roles_admin', user.uid);
+        const adminDoc = await getDoc(adminDocRef);
+        if (!adminDoc.exists()) {
+          if (auth) await signOut(auth);
+          router.push('/login');
+        }
+      };
+      checkAdmin();
+    }
+  }, [user, isUserLoading, router, firestore, auth]);
+
+  const handleLogout = async () => {
+    if (auth) {
+      await signOut(auth);
+      router.push('/admin/login');
+    }
+  };
+
+  const analysis = useMemo(() => {
+    if (!transactions) return null;
+
+    const totalSales = transactions.reduce((sum, tx) => sum + tx.total, 0);
+    const totalTransactions = transactions.length;
+    
+    const paymentMethodCounts = transactions.reduce((acc, tx) => {
+        acc[tx.paymentMethod] = (acc[tx.paymentMethod] || 0) + 1;
+        return acc;
+    }, {} as Record<string, number>);
+
+    const cashTransactions = transactions.filter(tx => tx.paymentMethod.toLowerCase() === 'cash');
+    const totalCashSales = cashTransactions.reduce((sum, tx) => sum + tx.total, 0);
+    const totalCashTendered = cashTransactions.reduce((sum, tx) => sum + (tx.cashTendered || 0), 0);
+    const totalChangeGiven = cashTransactions.reduce((sum, tx) => sum + (tx.changeDue || 0), 0);
+    const expectedCashInDrawer = totalCashTendered - totalChangeGiven;
+
+
+    return {
+        totalSales,
+        totalTransactions,
+        paymentMethodCounts,
+        totalCashSales,
+        expectedCashInDrawer
+    }
+  }, [transactions]);
+
+
+  if (isUserLoading || !user) {
+    return <div className="flex h-screen items-center justify-center"><div>Loading...</div></div>;
+  }
+  
+  if (selectedTransaction) {
+    return (
+        <div className="min-h-screen bg-background text-foreground">
+            <Header />
+            <main className="container mx-auto px-4 py-8">
+                <Button variant="outline" onClick={() => setSelectedTransaction(null)} className="mb-4">
+                    <ArrowLeft className="mr-2 h-4 w-4" /> Back to Analysis
+                </Button>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Receipt</CardTitle>
+                        <CardDescription>
+                            Transaction from {selectedTransaction.createdAt.toDate().toLocaleString()}
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="space-y-4">
+                            <ScrollArea className="h-64">
+                                {selectedTransaction.items.map(item => (
+                                    <div key={item.id} className="flex justify-between items-center py-2">
+                                        <div>
+                                            <p className="font-medium">{item.name}</p>
+                                            <p className="text-sm text-muted-foreground">
+                                                {item.quantity} x Rs.{item.price.toFixed(2)}
+                                            </p>
+                                        </div>
+                                        <p>Rs.{(item.quantity * item.price).toFixed(2)}</p>
+                                    </div>
+                                ))}
+                            </ScrollArea>
+                            <Separator />
+                            <div className="flex justify-between font-bold text-lg">
+                                <span>Total</span>
+                                <span>Rs.{selectedTransaction.total.toFixed(2)}</span>
+                            </div>
+                            <Separator />
+                             {selectedTransaction.paymentMethod.toLowerCase() === 'cash' && (
+                                <div className="space-y-1 text-sm">
+                                   <div className="flex justify-between"><span>Cash Tendered</span><span>Rs.{selectedTransaction.cashTendered?.toFixed(2) || '0.00'}</span></div>
+                                   <div className="flex justify-between"><span>Change Due</span><span>Rs.{selectedTransaction.changeDue?.toFixed(2) || '0.00'}</span></div>
+                                  <Separator className="my-2" />
+                                </div>
+                              )}
+                            <div className="text-center text-muted-foreground">
+                                Paid with: {selectedTransaction.paymentMethod}
+                            </div>
+                        </div>
+                    </CardContent>
+                </Card>
+            </main>
+        </div>
+    );
+  }
+
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <Header />
+      <main className="container mx-auto px-4 py-8">
+        <div className="grid gap-8 lg:grid-cols-12">
+          <aside className="lg:col-span-3">
+             <Card>
+              <CardHeader className="flex flex-row items-center gap-4 pb-2">
+                <Avatar className="h-16 w-16">
+                  <AvatarImage src={user.photoURL || undefined} />
+                  <AvatarFallback>{user.email?.charAt(0).toUpperCase()}</AvatarFallback>
+                </Avatar>
+                <div>
+                  <CardTitle className="text-xl">
+                    {user.displayName || user.email?.split('@')[0]}
+                  </CardTitle>
+                  <p className="text-sm text-muted-foreground">Administrator</p>
+                </div>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2 font-medium">
+                <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/admin/dashboard')}>
+                  <LayoutDashboard /> Dashboard
+                </Button>
+                <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/admin/user-management')}>
+                  <Users /> User Management
+                </Button>
+                <Button variant="ghost" className="justify-start gap-2 text-primary bg-primary/10">
+                  <LineChart /> Transaction Analysis
+                </Button>
+                <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/')}>
+                  <Barcode /> Start Billing
+                </Button>
+                <Button variant="destructive" className="justify-start gap-2 mt-4" onClick={handleLogout}>
+                  <LogOut /> Logout
+                </Button>
+              </CardContent>
+            </Card>
+          </aside>
+          
+          <div className="lg:col-span-9 space-y-8">
+            <Card>
+                <CardHeader>
+                    <CardTitle>Sales Overview</CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-4 md:grid-cols-3">
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-2xl font-bold">Rs.{analysis?.totalSales.toFixed(2) || '0.00'}</div>
+                        </CardContent>
+                    </Card>
+                     <Card>
+                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle className="text-sm font-medium">Total Transactions</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-2xl font-bold">{analysis?.totalTransactions || 0}</div>
+                        </CardContent>
+                    </Card>
+                     <Card>
+                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle className="text-sm font-medium">Payment Methods</CardTitle>
+                        </CardHeader>
+                        <CardContent className="flex gap-4 items-center">
+                            <div className="flex items-center gap-2 text-sm">
+                                <Banknote className="h-5 w-5 text-muted-foreground"/>
+                                {analysis?.paymentMethodCounts['Cash'] || 0}
+                            </div>
+                            <div className="flex items-center gap-2 text-sm">
+                                <CreditCard className="h-5 w-5 text-muted-foreground"/>
+                                {analysis?.paymentMethodCounts['Credit'] || 0}
+                            </div>
+                             <div className="flex items-center gap-2 text-sm">
+                                <Smartphone className="h-5 w-5 text-muted-foreground"/>
+                                {analysis?.paymentMethodCounts['Mobile'] || 0}
+                            </div>
+                        </CardContent>
+                    </Card>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>Cash Ledger</CardTitle>
+                    <CardDescription>Summary of all cash transactions to balance the drawer.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="rounded-lg border p-4">
+                            <p className="text-sm text-muted-foreground">Total Cash Sales</p>
+                            <p className="text-2xl font-bold">Rs.{analysis?.totalCashSales.toFixed(2) || '0.00'}</p>
+                        </div>
+                        <div className="rounded-lg border p-4">
+                            <p className="text-sm text-muted-foreground">Expected Cash in Drawer</p>
+                            <p className="text-2xl font-bold text-green-500">Rs.{analysis?.expectedCashInDrawer.toFixed(2) || '0.00'}</p>
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>All Transactions</CardTitle>
+                <CardDescription>A list of all transactions recorded in the system.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>User ID</TableHead>
+                      <TableHead>Items</TableHead>
+                      <TableHead>Payment</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                      <TableHead className="text-center">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {transactionsLoading ? (
+                      <TableRow><TableCell colSpan={6} className="text-center">Loading transactions...</TableCell></TableRow>
+                    ) : transactions && transactions.length > 0 ? (
+                      transactions.map(tx => (
+                        <TableRow key={tx.id}>
+                          <TableCell className="font-medium hidden md:table-cell">{tx.createdAt.toDate().toLocaleString()}</TableCell>
+                           <TableCell className="text-xs font-mono hidden sm:table-cell">{tx.userId}</TableCell>
+                          <TableCell>{tx.items.length}</TableCell>
+                          <TableCell>
+                            <Badge variant="secondary">{tx.paymentMethod}</Badge>
+                          </TableCell>
+                          <TableCell className="text-right font-mono">Rs.{tx.total.toFixed(2)}</TableCell>
+                          <TableCell className="text-center">
+                            <Button variant="ghost" size="sm" onClick={() => setSelectedTransaction(tx)}>
+                                <Receipt className="mr-2 h-4 w-4"/> View
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow><TableCell colSpan={6} className="text-center">No transactions found.</TableCell></TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

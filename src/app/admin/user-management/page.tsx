@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Users, LogOut, LayoutDashboard, Barcode } from 'lucide-react';
+import { Users, LogOut, LayoutDashboard, Barcode, LineChart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase';
@@ -91,6 +91,9 @@ export default function UserManagementPage() {
                 </Button>
                 <Button variant="ghost" className="justify-start gap-2 text-primary bg-primary/10">
                   <Users /> User Management
+                </Button>
+                <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/admin/transactions')}>
+                  <LineChart /> Transaction Analysis
                 </Button>
                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/')}>
                   <Barcode /> Start Billing

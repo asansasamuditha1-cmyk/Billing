@@ -8,7 +8,7 @@ import * as z from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Barcode, Users, FileText, LogOut, LayoutDashboard, AlertCircle, CheckCircle2, PackagePlus, Trash2, Package } from 'lucide-react';
+import { Barcode, Users, FileText, LogOut, LayoutDashboard, AlertCircle, CheckCircle2, PackagePlus, Trash2, Package, LineChart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -210,6 +210,9 @@ export default function AdminDashboardPage() {
                 </Button>
                  <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/admin/user-management')}>
                   <Users /> User Management
+                </Button>
+                <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/admin/transactions')}>
+                  <LineChart /> Transaction Analysis
                 </Button>
                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/')}>
                   <Barcode /> Start Billing
