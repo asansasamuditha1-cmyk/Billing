@@ -43,6 +43,7 @@ export default function TransactionAnalysisPage() {
   const auth = useAuth();
   const firestore = useFirestore();
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+  const [initialCashInDrawer, setInitialCashInDrawer] = useState<number | null>(null);
   const [actualCashInDrawer, setActualCashInDrawer] = useState<number | null>(null);
 
   const transactionsQuery = useMemoFirebase(() => {
@@ -90,9 +91,8 @@ export default function TransactionAnalysisPage() {
 
     const cashTransactions = transactions.filter(tx => tx.paymentMethod.toLowerCase() === 'cash');
     const totalCashSales = cashTransactions.reduce((sum, tx) => sum + tx.total, 0);
-    const totalCashTendered = cashTransactions.reduce((sum, tx) => sum + (tx.cashTendered || 0), 0);
-    const totalChangeGiven = cashTransactions.reduce((sum, tx) => sum + (tx.changeDue || 0), 0);
-    const expectedCashInDrawer = totalCashSales;
+    
+    const expectedCashInDrawer = (initialCashInDrawer || 0) + totalCashSales;
 
 
     return {
@@ -102,7 +102,7 @@ export default function TransactionAnalysisPage() {
         totalCashSales,
         expectedCashInDrawer
     }
-  }, [transactions]);
+  }, [transactions, initialCashInDrawer]);
   
   const cashDifference = useMemo(() => {
     if (actualCashInDrawer === null || !analysis) return null;
@@ -260,6 +260,16 @@ export default function TransactionAnalysisPage() {
                     <CardDescription>Summary of all cash transactions to balance the drawer.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
+                    <div className="space-y-2">
+                      <Label htmlFor="initial-cash">Initial Cash in Drawer (Start of Day)</Label>
+                      <Input
+                        id="initial-cash"
+                        type="number"
+                        placeholder="Enter starting cash amount"
+                        value={initialCashInDrawer ?? ''}
+                        onChange={(e) => setInitialCashInDrawer(e.target.value ? parseFloat(e.target.value) : null)}
+                      />
+                    </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="rounded-lg border p-4">
                             <p className="text-sm text-muted-foreground">Total Cash Sales</p>
@@ -272,7 +282,7 @@ export default function TransactionAnalysisPage() {
                     </div>
                      <div className="space-y-4">
                         <div>
-                          <Label htmlFor="actual-cash" className="text-base">Actual Cash in Drawer</Label>
+                          <Label htmlFor="actual-cash" className="text-base">Actual Cash in Drawer (End of Day)</Label>
                           <Input
                             id="actual-cash"
                             type="number"
