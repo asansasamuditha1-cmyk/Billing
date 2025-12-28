@@ -14,7 +14,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useToast } from "@/hooks/use-toast";
 import { type Product } from '@/lib/products';
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
@@ -30,8 +30,6 @@ type Transaction = {
   paymentMethod: string;
   date: string;
 };
-
-const TAX_RATE = 0.0; // 0% sales tax
 
 export default function BillingSystem() {
   const firestore = useFirestore();
@@ -166,9 +164,7 @@ export default function BillingSystem() {
     return 0; // Fixed amount not implemented in this version
   }, [subtotal, appliedDiscount]);
 
-  const taxableAmount = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
-
-  const total = useMemo(() => taxableAmount, [taxableAmount]);
+  const total = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
 
   const handleApplyDiscount = () => {
     const value = parseFloat(discountInput);
@@ -447,3 +443,5 @@ export default function BillingSystem() {
     </>
   );
 }
+
+    
