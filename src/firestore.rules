@@ -1,3 +1,4 @@
+
 /**
  * Core Philosophy: This ruleset enforces a strict security model with a clear separation
  * between standard user data and administrative audit logs. The primary goal is to
@@ -79,9 +80,9 @@ service cloud.firestore {
      * @deny (delete) A non-admin attempting to delete a profile document.
      */
     match /users/{userId} {
-      allow get: if isOwner(userId) || isAdmin();
+      allow get: if isOwner(userId);
       allow list: if isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow create: if isOwner(userId) && request.resource.data.id == userId && request.resource.data.role == 'user';
       allow update: if isOwner(userId) && request.resource.data.id == resource.data.id;
       allow delete: if isAdmin();
 
