@@ -1,25 +1,27 @@
 
 'use client';
-import { useState } from 'react';
+import { useState, useRef }from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
-import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile } from 'firebase/auth';
+import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth, useStorage, updateDocumentNonBlocking } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
 
 import Header from '@/components/header';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Barcode, History, User as UserIcon, LogOut, LayoutDashboard } from 'lucide-react';
+import { Barcode, History, User as UserIcon, LogOut, LayoutDashboard, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { signOut } from 'firebase/auth';
+import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
+import { Progress } from '@/components/ui/progress';
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, { message: 'Current password is required.' }),
@@ -37,8 +39,17 @@ export default function ProfilePage() {
   const router = useRouter();
   const auth = useAuth();
   const firestore = useFirestore();
+  const storage = useStorage();
   const { toast } = useToast();
+  
   const [isPasswordLoading, setPasswordLoading] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
 
   const userDocQuery = useMemoFirebase(() => {
     if (!firestore || !user) return null;
@@ -57,6 +68,74 @@ export default function ProfilePage() {
       router.push('/login');
     }
   };
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file && file.type.startsWith('image/')) {
+        setSelectedFile(file);
+        setPreviewUrl(URL.createObjectURL(file));
+    } else {
+        toast({
+            title: "Invalid File Type",
+            description: "Please select an image file.",
+            variant: "destructive"
+        });
+    }
+  };
+
+  const handlePictureUpload = async () => {
+    if (!selectedFile || !user || !storage) return;
+
+    setIsUploading(true);
+    setUploadProgress(0);
+
+    const storageRef = ref(storage, `profile-pictures/${user.uid}`);
+    const uploadTask = uploadBytesResumable(storageRef, selectedFile);
+
+    uploadTask.on('state_changed',
+        (snapshot) => {
+            const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+            setUploadProgress(progress);
+        },
+        (error) => {
+            console.error("Upload error:", error);
+            toast({
+                title: "Upload Failed",
+                description: "There was an error uploading your picture. Please try again.",
+                variant: "destructive"
+            });
+            setIsUploading(false);
+            setUploadProgress(null);
+        },
+        async () => {
+            try {
+                const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+                await updateProfile(user, { photoURL: downloadURL });
+                
+                const userDocRef = doc(firestore, 'users', user.uid);
+                updateDocumentNonBlocking(userDocRef, { photoURL: downloadURL });
+
+                toast({
+                    title: "Profile Picture Updated",
+                    description: "Your new picture has been saved."
+                });
+            } catch (error) {
+                 console.error("Profile update error:", error);
+                 toast({
+                    title: "Update Failed",
+                    description: "Failed to update your profile with the new picture.",
+                    variant: "destructive"
+                });
+            } finally {
+                setIsUploading(false);
+                setUploadProgress(null);
+                setSelectedFile(null);
+                setPreviewUrl(null);
+            }
+        }
+    );
+  };
+
 
   const onSubmitPassword = async (data: PasswordFormValues) => {
     if (!user) return;
@@ -143,6 +222,50 @@ export default function ProfilePage() {
                     <CardDescription>Details about your account.</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
+                     <div className="flex items-center space-x-6">
+                        <Avatar className="h-24 w-24">
+                           <AvatarImage src={previewUrl || user.photoURL || undefined} />
+                            <AvatarFallback className="text-3xl">{userData?.firstName?.charAt(0) || user.email?.charAt(0).toUpperCase()}</AvatarFallback>
+                        </Avatar>
+                        <div className="space-y-2">
+                            <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
+                                <Upload className="mr-2 h-4 w-4"/>
+                                Change Picture
+                            </Button>
+                            <input
+                                type="file"
+                                ref={fileInputRef}
+                                onChange={handleFileChange}
+                                className="hidden"
+                                accept="image/png, image/jpeg, image/gif"
+                            />
+                            <p className="text-xs text-muted-foreground">PNG, JPG, GIF up to 5MB.</p>
+                        </div>
+                    </div>
+                    {selectedFile && (
+                        <Card className="bg-muted/50 p-4">
+                            <CardContent className="p-0 space-y-4">
+                               <div className="space-y-2">
+                                  {isUploading && uploadProgress !== null ? (
+                                      <Progress value={uploadProgress} className="w-full" />
+                                  ) : (
+                                      <div className="flex justify-between items-center">
+                                          <p className="text-sm font-medium">New picture selected.</p>
+                                          <div className="flex gap-2">
+                                               <Button size="sm" onClick={handlePictureUpload} disabled={isUploading}>
+                                                  {isUploading ? 'Saving...' : 'Save Picture'}
+                                                </Button>
+                                                <Button size="sm" variant="ghost" onClick={() => { setSelectedFile(null); setPreviewUrl(null); }}>
+                                                    Cancel
+                                                </Button>
+                                          </div>
+                                      </div>
+                                  )}
+                               </div>
+
+                            </CardContent>
+                        </Card>
+                    )}
                     <div className="flex items-center space-x-4">
                       <Label className="w-24 text-muted-foreground">First Name</Label>
                       <span>{userData?.firstName}</span>

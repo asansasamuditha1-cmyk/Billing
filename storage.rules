@@ -1,0 +1,24 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Allow public read access to all files.
+    // This is useful for profile pictures, product images, etc.
+    match /{allPaths=**} {
+      allow read: if true;
+    }
+
+    // Rules for profile pictures
+    match /profile-pictures/{userId} {
+      // Allow a user to read their own profile picture
+      allow read: if request.auth != null && request.auth.uid == userId;
+
+      // Allow a user to create/update their own profile picture
+      allow write: if request.auth != null && request.auth.uid == userId
+                    // Ensure the file is an image
+                    && request.resource.contentType.matches('image/.*')
+                    // Ensure the file size is less than 5MB
+                    && request.resource.size < 5 * 1024 * 1024;
+    }
+  }
+}
