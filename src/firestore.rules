@@ -3,7 +3,6 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions for reusable logic
     function isSignedIn() {
       return request.auth != null;
     }
@@ -16,80 +15,53 @@ service cloud.firestore {
       return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
-    /**
-     * Users collection rules:
-     * - READ: A user can read their own profile. Admins can read any profile.
-     * - CREATE: A user can create their own user document during registration.
-     * - UPDATE: A user can update their own profile data.
-     * - DELETE: Only admins can delete user documents.
-     */
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
+      // Allow create only if the user is creating their own document.
+      // This is the key fix for registration.
       allow create: if isOwner(userId);
       allow update: if isOwner(userId);
       allow delete: if isAdmin();
     }
     
-    /**
-     * Admin roles collection:
-     * The existence of a document in this collection grants admin privileges.
-     * - READ/WRITE: Any authenticated user can check for the existence of an admin doc, but only admins can list or delete roles.
-     */
     match /roles_admin/{userId} {
       allow get: if isSignedIn();
-      allow list: if isAdmin();
+      allow list, delete: if isAdmin();
+      // Allow a user to be made an admin during the admin registration flow.
       allow create: if isOwner(userId) || isAdmin();
-      allow delete: if isAdmin();
-      allow update: if false; // Roles are either present or not, no updates needed.
+      allow update: if false; 
     }
     
-    /**
-     * Products are readable by any signed-in user.
-     * Only admins can create, update, or delete products, with the exception of stock updates.
-     */
     match /products/{productId} {
       allow get, list: if isSignedIn();
       allow create, delete: if isAdmin();
-      // Allow stock updates by any signed-in user, and full updates by admins.
+      // Allow any signed-in user (i.e., an employee) to update stock.
+      // Allow admins to update any field.
       allow update: if isAdmin() || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock']));
     }
 
-    /**
-     * Transactions rules:
-     * - CREATE: A user can create a transaction record for themselves.
-     * - READ: A user can only read their own transactions. Admins can read all transactions.
-     * - DELETE: Only admins can delete transaction records.
-     */
      match /transactions/{transactionId} {
         allow get: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
         allow list: if isAdmin();
+        // Allow a user to create a transaction for themselves.
         allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
         allow delete: if isAdmin();
-        allow update: if false; // Transactions should be immutable
+        allow update: if false;
      }
 
-    /**
-     * Registration logs can be created by anyone (as failed attempts are also logged),
-     * but can only be read or deleted by admins for auditing.
-     */
     match /registrationLogs/{registrationLogId} {
       allow get, list, delete: if isAdmin();
+      // Allow anyone to create a registration log (for both success and failure cases).
       allow create: if true;
       allow update: if false;
     }
     
-    /**
-     * Global app state (like initial cash in drawer) is only readable and writable by admins.
-     */
     match /app_state/{stateId} {
         allow read, write: if isAdmin();
     }
 
-    /**
-     * Cash discrepancy logs can be created by any authenticated user for reporting,
-     * but can only be viewed or deleted by admins.
-     */
     match /cashDrawerLogs/{logId} {
+      // Ensure the user creating the log is the one associated with it.
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
       allow get, list, delete: if isAdmin();
       allow update: if false;
