@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState } from 'react';
@@ -66,13 +67,14 @@ export default function AdminLoginPage() {
       );
       const user = userCredential.user;
 
-      // This is the check for admin privileges.
+      // This is the critical check for admin privileges.
       const adminDocRef = doc(firestore, 'roles_admin', user.uid);
       const adminDoc = await getDoc(adminDocRef);
 
+      // If the user is NOT in the admin roles collection, deny access.
       if (!adminDoc.exists()) {
-        // If the user is not in the admin roles collection, deny access.
         if (auth.currentUser) {
+          // Sign out the user immediately as they are not an authorized admin.
           await auth.signOut();
         }
         toast({
@@ -84,7 +86,7 @@ export default function AdminLoginPage() {
         return;
       }
       
-      // If the user is an admin, update their last login and redirect.
+      // If the user IS an admin, update their last login and redirect.
       const userDocRef = doc(firestore, 'users', user.uid);
       setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
 
@@ -105,7 +107,7 @@ export default function AdminLoginPage() {
           description = 'Invalid email or password. Please check your credentials and try again.';
           break;
         case 'auth/too-many-requests':
-          description = 'Access to this account has been temporarily disabled due to many failed login attempts. You can immediately restore it by resetting your password or you can try again later.';
+          description = 'Access to this account has been temporarily disabled due to many failed login attempts. You can try again later.';
           break;
       }
       

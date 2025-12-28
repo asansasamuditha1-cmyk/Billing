@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState } from 'react';
@@ -19,7 +20,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, serverTimestamp, writeBatch, collection } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
 
 const registerSchema = z
@@ -78,6 +79,7 @@ export default function AdminRegisterPage() {
 
       const batch = writeBatch(firestore);
 
+      // Create the main user document in the `users` collection
       const userDocRef = doc(firestore, 'users', user.uid);
       const userData = {
         id: user.uid,
@@ -87,20 +89,23 @@ export default function AdminRegisterPage() {
         lastName: data.lastName,
         registrationDate: serverTimestamp(),
         lastLogin: serverTimestamp(),
-        role: 'admin',
+        role: 'admin', // Explicitly set role to 'admin'
       };
       batch.set(userDocRef, userData);
 
+      // Create the admin role document in the `roles_admin` collection
       const adminRoleRef = doc(firestore, 'roles_admin', user.uid);
       batch.set(adminRoleRef, { createdAt: serverTimestamp(), userId: user.uid });
       
-      const logRef = doc(firestore, 'registrationLogs', user.uid);
+      // Log the successful admin registration
+      const logRef = doc(collection(firestore, 'registrationLogs'));
       batch.set(logRef, {
-        id: user.uid,
         userId: user.uid,
         registrationTime: serverTimestamp(),
         userAgent: navigator.userAgent,
         successful: true,
+        attemptedEmail: data.email,
+        isAdmin: true, // Add a flag for admin registration
       });
 
       await batch.commit();
@@ -114,19 +119,19 @@ export default function AdminRegisterPage() {
     } catch (error: any) {
       console.error('Admin Registration Error:', error);
       
-      const failLogRef = doc(firestore, 'registrationLogs', `failed_admin_${Date.now()}`);
+      const failLogRef = doc(collection(firestore, 'registrationLogs'));
       const failLogData = {
-        id: `failed_admin_${Date.now()}`,
         registrationTime: serverTimestamp(),
         userAgent: navigator.userAgent,
         successful: false,
         failureReason: error.message,
         attemptedEmail: data.email,
+        isAdmin: true,
       };
 
-      const batch = writeBatch(firestore);
-      batch.set(failLogRef, failLogData);
-      await batch.commit();
+      const failBatch = writeBatch(firestore);
+      failBatch.set(failLogRef, failLogData);
+      await failBatch.commit();
 
       toast({
         variant: 'destructive',

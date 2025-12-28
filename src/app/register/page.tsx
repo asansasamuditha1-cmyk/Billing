@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState } from 'react';
@@ -78,6 +79,7 @@ export default function RegisterPage() {
 
       const batch = writeBatch(firestore);
 
+      // Create the main user document in the `users` collection
       const userDocRef = doc(firestore, 'users', user.uid);
       const userData = {
         id: user.uid,
@@ -87,17 +89,18 @@ export default function RegisterPage() {
         lastName: data.lastName,
         registrationDate: serverTimestamp(),
         lastLogin: serverTimestamp(),
-        role: 'user', // Explicitly set role to 'user'
+        role: 'user', // Explicitly set role to 'user' for standard registration
       };
       batch.set(userDocRef, userData);
 
-      const successLogRef = doc(firestore, 'registrationLogs', user.uid);
+      // Create a log entry for successful registration
+      const successLogRef = doc(collection(firestore, 'registrationLogs'));
       batch.set(successLogRef, {
-        id: user.uid,
         userId: user.uid,
         registrationTime: serverTimestamp(),
         userAgent: navigator.userAgent,
         successful: true,
+        attemptedEmail: data.email,
       });
 
       await batch.commit();
@@ -110,9 +113,9 @@ export default function RegisterPage() {
     } catch (error: any) {
       console.error('Registration Error:', error);
       
-      const failLogRef = doc(firestore, 'registrationLogs', `failed_${Date.now()}`);
+      // Log failed registration attempts
+      const failLogRef = doc(collection(firestore, 'registrationLogs'));
       const failLogData = {
-        id: `failed_${Date.now()}`,
         registrationTime: serverTimestamp(),
         userAgent: navigator.userAgent,
         successful: false,
@@ -120,9 +123,10 @@ export default function RegisterPage() {
         attemptedEmail: data.email
       };
       
-      const batch = writeBatch(firestore);
-      batch.set(failLogRef, failLogData);
-      await batch.commit();
+      // Use a new batch for the failure log to avoid conflicts
+      const failBatch = writeBatch(firestore);
+      failBatch.set(failLogRef, failLogData);
+      await failBatch.commit();
 
       toast({
         variant: 'destructive',
