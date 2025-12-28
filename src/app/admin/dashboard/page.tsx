@@ -48,12 +48,9 @@ export default function AdminDashboardPage() {
   
   const { data: registrationLogs, isLoading: logsLoading } = useCollection(registrationLogsQuery);
   
-  const allUsersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
-  const { data: allUsers, isLoading: usersLoading, error: usersError } = useCollection(allUsersQuery);
-
-  // This is a workaround for the security rule that prevents listing users.
-  // In a real app, you'd have a separate count maintained by a cloud function.
-  const totalUsers = allUsers?.length ?? 'N/A';
+  const totalUsers = 'N/A';
+  const usersLoading = false;
+  const usersError = true;
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -180,7 +177,7 @@ export default function AdminDashboardPage() {
                   <CardContent>
                     <div className="text-2xl font-bold">{usersLoading ? '...' : totalUsers}</div>
                     <p className="text-xs text-muted-foreground">
-                      {usersError ? 'Cannot display users' : 'Total registered users'}
+                      {usersError ? 'Cannot display users due to security rules' : 'Total registered users'}
                     </p>
                   </CardContent>
                 </Card>
