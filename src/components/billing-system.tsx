@@ -48,7 +48,7 @@ export default function BillingSystem() {
   const { toast } = useToast();
   const [randomProductIndex, setRandomProductIndex] = useState(0);
   const [manualProductId, setManualProductId] = useState<string | null>(null);
-  const [manualQuantity, setManualQuantity] = useState(1);
+  const [manualQuantity, setManualQuantity] = useState(1.0);
   const receiptRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -327,9 +327,10 @@ export default function BillingSystem() {
                 <Input
                   id="quantity-input"
                   type="number"
-                  min="1"
+                  step="0.01"
+                  min="0"
                   value={manualQuantity}
-                  onChange={e => setManualQuantity(parseInt(e.target.value, 10) || 1)}
+                  onChange={e => setManualQuantity(parseFloat(e.target.value) || 0)}
                 />
               </div>
               <Button className="w-full" onClick={handleAddProductManually} disabled={productsLoading}>Add to Cart</Button>
