@@ -21,16 +21,21 @@ export default function DashboardPage() {
 
 
   useEffect(() => {
-    if (!isUserLoading && !user) {
+    if (isUserLoading) return;
+    if (!user) {
       router.push('/login');
       return;
     }
      if (user && firestore) {
       const checkAdmin = async () => {
-        const adminDocRef = doc(firestore, 'roles_admin', user.uid);
-        const adminDoc = await getDoc(adminDocRef);
-        if (adminDoc.exists()) {
-          router.push('/admin/dashboard');
+        try {
+            const adminDocRef = doc(firestore, 'roles_admin', user.uid);
+            const adminDoc = await getDoc(adminDocRef);
+            if (adminDoc.exists()) {
+            router.push('/admin/dashboard');
+            }
+        } catch(e) {
+            console.error("Error checking admin status", e);
         }
       };
       checkAdmin();
@@ -44,7 +49,7 @@ export default function DashboardPage() {
     }
   };
 
-  if (isUserLoading || !user || !i18n.isInitialized) {
+  if (isUserLoading || !user) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div>Loading...</div>

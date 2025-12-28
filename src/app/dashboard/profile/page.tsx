@@ -1,12 +1,11 @@
-
 'use client';
-import { useState, useRef, ChangeEvent } from 'react';
+import { useState, useRef, ChangeEvent, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile } from 'firebase/auth';
-import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth, useStorage } from '@/firebase';
+import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth, useStorage, setDocumentNonBlocking } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
@@ -59,6 +58,12 @@ export default function ProfilePage() {
     resolver: zodResolver(passwordSchema),
   });
 
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/login');
+    }
+  }, [user, isUserLoading, router]);
+
   const handleLogout = async () => {
     if (auth) {
       await signOut(auth);
@@ -83,7 +88,7 @@ export default function ProfilePage() {
   };
 
   const handlePictureSave = () => {
-    if (!selectedFile || !user || !storage) return;
+    if (!selectedFile || !user || !storage || !firestore) return;
 
     const filePath = `profile-pictures/${user.uid}/${selectedFile.name}`;
     const storageRef = ref(storage, filePath);
@@ -110,6 +115,9 @@ export default function ProfilePage() {
         try {
           const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
           await updateProfile(user, { photoURL: downloadURL });
+          
+          const userDocRef = doc(firestore, 'users', user.uid);
+          await setDocumentNonBlocking(userDocRef, { photoURL: downloadURL }, { merge: true });
 
           toast({
             title: "Profile Picture Updated",
@@ -142,9 +150,10 @@ export default function ProfilePage() {
       
       toast({
         title: 'Success',
-        description: 'Your password has been updated.',
+        description: 'Your password has been updated. Please log in again.',
       });
       reset();
+      await handleLogout();
 
     } catch (error: any) {
       console.error(error);
@@ -295,8 +304,7 @@ export default function ProfilePage() {
                         {errors.newPassword && <p className="text-sm text-destructive">{errors.newPassword.message}</p>}
                       </div>
                        <div className="space-y-2">
-                        <Label htmlFor="confirmPassword">Confirm New Password</Label>
-                        <Input id="confirmPassword" type="password" {...register('confirmPassword')} disabled={isPasswordLoading} />
+                        <Label htmlFor="confirmPassword">Confirm New Password</Label>                        <Input id="confirmPassword" type="password" {...register('confirmPassword')} disabled={isPasswordLoading} />
                         {errors.confirmPassword && <p className="text-sm text-destructive">{errors.confirmPassword.message}</p>}
                       </div>
                   </CardContent>

@@ -48,14 +48,21 @@ export default function LoginPage() {
   });
 
   const onSubmit = async (data: LoginFormValues) => {
+    if (!auth || !firestore) {
+      toast({
+        title: 'Error',
+        description: 'Firebase is not initialized.',
+        variant: 'destructive'
+      });
+      return;
+    }
     setIsLoading(true);
     try {
       const userCredential = await signInWithEmailAndPassword(auth, data.email, data.password);
       const user = userCredential.user;
 
-      // Update last login timestamp
       const userDocRef = doc(firestore, 'users', user.uid);
-      setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
+      await setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
 
       const adminDocRef = doc(firestore, 'roles_admin', user.uid);
       const adminDoc = await getDoc(adminDocRef);
@@ -73,13 +80,14 @@ export default function LoginPage() {
 
     } catch (error: any) {
       console.error('Login Error:', error);
+      let description = 'An unexpected error occurred. Please try again.';
+      if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
+        description = 'Invalid email or password.';
+      }
       toast({
         variant: 'destructive',
         title: 'Login Failed',
-        description:
-          error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential'
-            ? 'Invalid email or password.'
-            : 'An unexpected error occurred. Please try again.',
+        description,
       });
     } finally {
       setIsLoading(false);

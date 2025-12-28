@@ -1,19 +1,17 @@
-
 'use client';
 import Header from '@/components/header';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, setDocumentNonBlocking, addDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useMemo, useRef } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Receipt, ArrowLeft, Banknote, CreditCard, Smartphone, Landmark, AlertTriangle, Save, FileWarning, Download, Trash2 } from 'lucide-react';
+import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Receipt, ArrowLeft, Banknote, CreditCard, Smartphone, Landmark, Save, FileWarning, Download, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase';
-import { collection, doc, getDoc, query, orderBy, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, getDoc, query, orderBy, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import type { User as FirebaseUserType } from '@/docs/backend-types';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Input } from '@/components/ui/input';
@@ -56,6 +54,7 @@ export default function TransactionAnalysisPage() {
   const firestore = useFirestore();
   const { toast } = useToast();
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(true);
 
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const [transactionToDelete, setTransactionToDelete] = useState<Transaction | null>(null);
@@ -66,20 +65,6 @@ export default function TransactionAnalysisPage() {
   const [discrepancyNotes, setDiscrepancyNotes] = useState('');
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
 
-
-  const transactionsQuery = useMemoFirebase(() => {
-    if (!firestore || !isAdmin) return null;
-    return query(collection(firestore, 'transactions'), orderBy('createdAt', 'desc'));
-  }, [firestore, isAdmin]);
-  
-  const appStateQuery = useMemoFirebase(() => {
-    if (!firestore || !isAdmin) return null;
-    return doc(firestore, 'app_state', 'cashDrawer');
-  }, [firestore, isAdmin]);
-
-  const { data: transactions, isLoading: transactionsLoading } = useCollection<Transaction>(transactionsQuery);
-  const { data: appState, isLoading: appStateLoading } = useDoc<AppState>(appStateQuery);
-
   useEffect(() => {
     if (isUserLoading) return;
     if (!user) {
@@ -88,6 +73,7 @@ export default function TransactionAnalysisPage() {
     }
     if (user && firestore) {
       const checkAdmin = async () => {
+        setIsVerifying(true);
         try {
           const adminDocRef = doc(firestore, 'roles_admin', user.uid);
           const adminDoc = await getDoc(adminDocRef);
@@ -111,11 +97,27 @@ export default function TransactionAnalysisPage() {
             });
             if (auth) await signOut(auth);
             router.push('/login');
+        } finally {
+            setIsVerifying(false);
         }
       };
       checkAdmin();
     }
   }, [user, isUserLoading, router, firestore, auth, toast]);
+
+  const transactionsQuery = useMemoFirebase(() => {
+    if (!firestore || !isAdmin) return null;
+    return query(collection(firestore, 'transactions'), orderBy('createdAt', 'desc'));
+  }, [firestore, isAdmin]);
+  
+  const appStateQuery = useMemoFirebase(() => {
+    if (!firestore || !isAdmin) return null;
+    return doc(firestore, 'app_state', 'cashDrawer');
+  }, [firestore, isAdmin]);
+
+  const { data: transactions, isLoading: transactionsLoading } = useCollection<Transaction>(transactionsQuery);
+  const { data: appState, isLoading: appStateLoading } = useDoc<AppState>(appStateQuery);
+
   
   useEffect(() => {
       if (appState) {
@@ -130,31 +132,41 @@ export default function TransactionAnalysisPage() {
     }
   };
   
-  const handleSaveInitialCash = () => {
+  const handleSaveInitialCash = async () => {
       if (!firestore) return;
       setIsSaving(true);
-      const appStateRef = doc(firestore, 'app_state', 'cashDrawer');
-      setDocumentNonBlocking(appStateRef, { initialCashInDrawer: initialCashInput }, { merge: true });
-      toast({
-          title: "Saved!",
-          description: "Initial cash in drawer has been updated."
-      });
-      setIsSaving(false);
+      try {
+        const appStateRef = doc(firestore, 'app_state', 'cashDrawer');
+        await setDocumentNonBlocking(appStateRef, { initialCashInDrawer: initialCashInput }, { merge: true });
+        toast({
+            title: "Saved!",
+            description: "Initial cash in drawer has been updated."
+        });
+      } catch (error) {
+        toast({ title: "Save failed", variant: "destructive"});
+      } finally {
+        setIsSaving(false);
+      }
   }
   
-  const handleDeleteTransaction = () => {
+  const handleDeleteTransaction = async () => {
     if (!transactionToDelete || !firestore) return;
 
-    const transactionRef = doc(firestore, 'transactions', transactionToDelete.id);
-    deleteDocumentNonBlocking(transactionRef);
+    try {
+        const transactionRef = doc(firestore, 'transactions', transactionToDelete.id);
+        await deleteDocumentNonBlocking(transactionRef);
 
-    toast({
-        title: "Transaction Deleted",
-        description: `The transaction has been removed.`,
-        variant: "destructive",
-    });
+        toast({
+            title: "Transaction Deleted",
+            description: `The transaction has been removed.`,
+            variant: "destructive",
+        });
 
-    setTransactionToDelete(null);
+    } catch (error) {
+        toast({ title: "Delete failed", variant: "destructive"});
+    } finally {
+        setTransactionToDelete(null);
+    }
   };
   
   const handleDownloadPdf = () => {
@@ -169,13 +181,13 @@ export default function TransactionAnalysisPage() {
 
     toast({ title: 'Generating PDF...', description: 'Please wait a moment.' });
 
-    const doc = new jsPDF({ orientation: 'landscape' });
+    const docPdf = new jsPDF({ orientation: 'landscape' });
 
-    doc.setFontSize(18);
-    doc.text('Transactions Report', 14, 22);
-    doc.setFontSize(11);
-    doc.setTextColor(100);
-    doc.text(`Generated on: ${new Date().toLocaleString()}`, 14, 30);
+    docPdf.setFontSize(18);
+    docPdf.text('Transactions Report', 14, 22);
+    docPdf.setFontSize(11);
+    docPdf.setTextColor(100);
+    docPdf.text(`Generated on: ${new Date().toLocaleString()}`, 14, 30);
 
     const tableBody = transactions.map(tx => [
       tx.createdAt.toDate().toLocaleString(),
@@ -191,7 +203,7 @@ export default function TransactionAnalysisPage() {
     ]);
 
 
-    autoTable(doc, {
+    autoTable(docPdf, {
       startY: 35,
       head: [['Date', 'User ID', 'Items', 'Payment', 'Total']],
       body: tableBody,
@@ -199,7 +211,7 @@ export default function TransactionAnalysisPage() {
       styles: { cellPadding: 2, fontSize: 8 },
     });
 
-    doc.save(`transactions-report-${new Date().toISOString().split('T')[0]}.pdf`);
+    docPdf.save(`transactions-report-${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
 
@@ -235,7 +247,7 @@ export default function TransactionAnalysisPage() {
     return actualCashInDrawer - analysis.expectedCashInDrawer;
   }, [actualCashInDrawer, analysis]);
 
-  const handleSubmitDiscrepancyReport = () => {
+  const handleSubmitDiscrepancyReport = async () => {
     if (!user || !firestore || cashDifference === null || !analysis) return;
     setIsSubmittingReport(true);
     
@@ -250,20 +262,23 @@ export default function TransactionAnalysisPage() {
         notes: discrepancyNotes
     };
 
-    addDocumentNonBlocking(logRef, logData);
-
-    toast({
-        title: "Report Submitted",
-        description: "The cash discrepancy has been logged for admin review."
-    });
-
-    setIsSubmittingReport(false);
-    setReportDialogOpen(false);
-    setDiscrepancyNotes('');
+    try {
+        await addDocumentNonBlocking(logRef, logData);
+        toast({
+            title: "Report Submitted",
+            description: "The cash discrepancy has been logged for admin review."
+        });
+        setDiscrepancyNotes('');
+        setReportDialogOpen(false);
+    } catch (error) {
+        toast({ title: "Report submission failed", variant: "destructive"});
+    } finally {
+        setIsSubmittingReport(false);
+    }
   };
 
 
-  if (isUserLoading || !user || !isAdmin || appStateLoading) {
+  if (isUserLoading || isVerifying || !user || appStateLoading) {
     return <div className="flex h-screen items-center justify-center"><div>Loading & Verifying Access...</div></div>;
   }
   
@@ -397,7 +412,7 @@ export default function TransactionAnalysisPage() {
                             </div>
                             <div className="flex items-center gap-2 text-sm">
                                 <CreditCard className="h-5 w-5 text-muted-foreground"/>
-                                {analysis?.paymentMethodCounts['Credit'] || 0}
+                                {analysis?.paymentMethodCounts['Credit Card'] || 0}
                             </div>
                              <div className="flex items-center gap-2 text-sm">
                                 <Smartphone className="h-5 w-5 text-muted-foreground"/>
@@ -585,7 +600,7 @@ export default function TransactionAnalysisPage() {
             </div>
             <DialogFooter>
                 <Button variant="outline" onClick={() => setReportDialogOpen(false)}>Cancel</Button>
-                <Button onClick={handleSubmitDiscrepancyReport} disabled={isSubmittingReport}>
+                <Button onClick={handleSubmitDiscrepancyReport} disabled={isSubmittingReport || !discrepancyNotes}>
                     {isSubmittingReport ? 'Submitting...' : 'Submit Report'}
                 </Button>
             </DialogFooter>

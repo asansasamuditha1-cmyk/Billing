@@ -1,4 +1,3 @@
-
 'use client';
 import Header from '@/components/header';
 import { useUser, useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
@@ -10,7 +9,7 @@ import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Trash2 } from 'luci
 import { Button } from '@/components/ui/button';
 import { signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase';
-import { collection, doc, getDoc, query, orderBy } from 'firebase/firestore';
+import { collection, doc, getDoc, query, orderBy, writeBatch } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
@@ -32,13 +31,7 @@ export default function UserManagementPage() {
   const { toast } = useToast();
   const [userToDelete, setUserToDelete] = useState<UserWithTimestamps | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
-
-  const usersQuery = useMemoFirebase(() => {
-    if (!firestore || !isAdmin) return null;
-    return query(collection(firestore, 'users'), orderBy('registrationDate', 'desc'));
-  }, [firestore, isAdmin]);
-
-  const { data: users, isLoading: usersLoading, error: usersError } = useCollection<UserWithTimestamps>(usersQuery);
+  const [isVerifying, setIsVerifying] = useState(true);
 
   useEffect(() => {
     if (isUserLoading) return;
@@ -48,6 +41,7 @@ export default function UserManagementPage() {
     }
     if (user && firestore) {
       const checkAdmin = async () => {
+        setIsVerifying(true);
         try {
           const adminDocRef = doc(firestore, 'roles_admin', user.uid);
           const adminDoc = await getDoc(adminDocRef);
@@ -71,11 +65,20 @@ export default function UserManagementPage() {
             });
             if (auth) await signOut(auth);
             router.push('/login');
+        } finally {
+            setIsVerifying(false);
         }
       };
       checkAdmin();
     }
   }, [user, isUserLoading, router, firestore, auth, toast]);
+
+  const usersQuery = useMemoFirebase(() => {
+    if (!firestore || !isAdmin) return null;
+    return query(collection(firestore, 'users'), orderBy('registrationDate', 'desc'));
+  }, [firestore, isAdmin]);
+
+  const { data: users, isLoading: usersLoading, error: usersError } = useCollection<UserWithTimestamps>(usersQuery);
 
   const handleLogout = async () => {
     if (auth) {
@@ -85,9 +88,9 @@ export default function UserManagementPage() {
   };
   
   const handleDeleteUser = async () => {
-    if (!userToDelete || !firestore) return;
+    if (!userToDelete || !firestore || !user) return;
     
-    if (userToDelete.id === user?.uid) {
+    if (userToDelete.id === user.uid) {
         toast({
             title: "Cannot Delete Self",
             description: "Administrators cannot delete their own account.",
@@ -98,17 +101,21 @@ export default function UserManagementPage() {
     }
 
     try {
+        const batch = writeBatch(firestore);
+
         const userDocRef = doc(firestore, 'users', userToDelete.id);
-        deleteDocumentNonBlocking(userDocRef);
+        batch.delete(userDocRef);
 
         if (userToDelete.role === 'admin') {
             const adminRoleRef = doc(firestore, 'roles_admin', userToDelete.id);
-            deleteDocumentNonBlocking(adminRoleRef);
+            batch.delete(adminRoleRef);
         }
+        
+        await batch.commit();
         
         toast({
             title: "User Deleted",
-            description: `User ${userToDelete.email} has been deleted.`,
+            description: `User ${userToDelete.email} has been deleted from Firestore.`,
             variant: "destructive"
         });
 
@@ -116,7 +123,7 @@ export default function UserManagementPage() {
         console.error("Error deleting user:", error);
         toast({
             title: "Error",
-            description: "Failed to delete user. Please try again.",
+            description: "Failed to delete user. The user might still exist in Firebase Authentication.",
             variant: "destructive",
         });
     } finally {
@@ -125,7 +132,7 @@ export default function UserManagementPage() {
   };
 
 
-  if (isUserLoading || !user || !isAdmin) {
+  if (isUserLoading || isVerifying || !user) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div>Loading & Verifying Access...</div>

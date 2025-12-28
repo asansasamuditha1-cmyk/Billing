@@ -19,8 +19,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc, serverTimestamp } from 'firebase/firestore';
-import { useAuth, useFirestore, setDocumentNonBlocking } from '@/firebase';
+import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { useAuth, useFirestore } from '@/firebase';
 
 const registerSchema = z
   .object({
@@ -56,7 +56,16 @@ export default function AdminRegisterPage() {
   });
 
   const onSubmit = async (data: RegisterFormValues) => {
+    if (!auth || !firestore) {
+      toast({
+        title: 'Error',
+        description: 'Firebase is not initialized.',
+        variant: 'destructive'
+      });
+      return;
+    }
     setIsLoading(true);
+
     try {
       const userCredential = await createUserWithEmailAndPassword(
         auth,
@@ -65,7 +74,8 @@ export default function AdminRegisterPage() {
       );
       const user = userCredential.user;
 
-      // Create user document in 'users' collection
+      const batch = writeBatch(firestore);
+
       const userDocRef = doc(firestore, 'users', user.uid);
       const userData = {
         id: user.uid,
@@ -77,22 +87,21 @@ export default function AdminRegisterPage() {
         lastLogin: serverTimestamp(),
         role: 'admin',
       };
-      setDocumentNonBlocking(userDocRef, userData, { merge: true });
+      batch.set(userDocRef, userData);
 
-      // Create role document in 'roles_admin' collection
       const adminRoleRef = doc(firestore, 'roles_admin', user.uid);
-      setDocumentNonBlocking(adminRoleRef, { createdAt: serverTimestamp() }, { merge: true });
+      batch.set(adminRoleRef, { createdAt: serverTimestamp() });
       
-      // Create registration log
       const logRef = doc(firestore, 'registrationLogs', user.uid);
-      setDocumentNonBlocking(logRef, {
+      batch.set(logRef, {
         id: user.uid,
         userId: user.uid,
         registrationTime: serverTimestamp(),
-        ipAddress: 'unknown', // Can't get this on client
         userAgent: navigator.userAgent,
         successful: true,
-      }, { merge: true });
+      });
+
+      await batch.commit();
 
       toast({
         title: 'Admin Registration Successful',
@@ -102,15 +111,16 @@ export default function AdminRegisterPage() {
 
     } catch (error: any) {
       console.error('Admin Registration Error:', error);
-       const logRef = doc(firestore, 'registrationLogs', `failed_admin_${Date.now()}`);
-      setDocumentNonBlocking(logRef, {
+      
+      const logRef = doc(firestore, 'registrationLogs', `failed_admin_${Date.now()}`);
+      await writeBatch(firestore).set(logRef, {
         id: `failed_admin_${Date.now()}`,
         registrationTime: serverTimestamp(),
-        ipAddress: 'unknown',
         userAgent: navigator.userAgent,
         successful: false,
         failureReason: error.message,
-      }, {merge: true});
+        attemptedEmail: data.email,
+      }).commit();
 
       toast({
         variant: 'destructive',

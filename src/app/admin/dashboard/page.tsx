@@ -1,4 +1,3 @@
-
 'use client';
 import Header from '@/components/header';
 import { useUser, useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
@@ -72,7 +71,7 @@ export default function AdminDashboardPage() {
   const [cashLogToDelete, setCashLogToDelete] = useState<CashDrawerLog | null>(null);
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
-
+  const [isVerifying, setIsVerifying] = useState(true);
 
   const { control, register, handleSubmit, reset, formState: { errors } } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
@@ -81,6 +80,48 @@ export default function AdminDashboardPage() {
   const { register: registerStock, handleSubmit: handleSubmitStock, reset: resetStock, formState: { errors: stockErrors } } = useForm<UpdateStockFormValues>({
     resolver: zodResolver(updateStockSchema),
   });
+
+  useEffect(() => {
+    if (isUserLoading) return;
+    if (!user) {
+      router.push('/admin/login');
+      return;
+    }
+    if (user && firestore) {
+      const checkAdmin = async () => {
+        setIsVerifying(true);
+        try {
+          const adminDocRef = doc(firestore, 'roles_admin', user.uid);
+          const adminDoc = await getDoc(adminDocRef);
+          if (adminDoc.exists()) {
+            setIsAdmin(true);
+          } else {
+            toast({
+              title: 'Access Denied',
+              description: 'You do not have administrative privileges.',
+              variant: 'destructive',
+            });
+            if (auth) {
+              await signOut(auth);
+            }
+            router.push('/login');
+          }
+        } catch (error) {
+            console.error("Error checking admin status:", error);
+            toast({
+              title: 'Error',
+              description: 'Could not verify admin status.',
+              variant: 'destructive',
+            });
+            if (auth) await signOut(auth);
+            router.push('/login');
+        } finally {
+            setIsVerifying(false);
+        }
+      };
+      checkAdmin();
+    }
+  }, [user, isUserLoading, router, firestore, auth, toast]);
 
   const usersQuery = useMemoFirebase(() => {
     if (!firestore || !isAdmin) return null;
@@ -108,45 +149,6 @@ export default function AdminDashboardPage() {
   const { data: cashDrawerLogs, isLoading: cashLogsLoading } = useCollection<CashDrawerLog>(cashDrawerLogsQuery);
   
   const totalUsers = users ? users.length : '...';
-
-  useEffect(() => {
-    if (isUserLoading) return;
-    if (!user) {
-      router.push('/admin/login');
-      return;
-    }
-    if (user && firestore) {
-      const checkAdmin = async () => {
-        try {
-          const adminDocRef = doc(firestore, 'roles_admin', user.uid);
-          const adminDoc = await getDoc(adminDocRef);
-          if (adminDoc.exists()) {
-            setIsAdmin(true);
-          } else {
-            toast({
-              title: 'Access Denied',
-              description: 'You do not have administrative privileges.',
-              variant: 'destructive',
-            });
-            if (auth) {
-              await signOut(auth);
-            }
-            router.push('/login');
-          }
-        } catch (error) {
-            console.error("Error checking admin status:", error);
-            toast({
-              title: 'Error',
-              description: 'Could not verify admin status.',
-              variant: 'destructive',
-            });
-            if (auth) await signOut(auth);
-            router.push('/login');
-        }
-      };
-      checkAdmin();
-    }
-  }, [user, isUserLoading, router, firestore, auth, toast]);
   
   useEffect(() => {
     if (productToEdit) {
@@ -234,7 +236,7 @@ export default function AdminDashboardPage() {
       variant: "destructive",
     });
 
-    setProductToDelete(null); // Close the dialog
+    setProductToDelete(null); 
   };
 
   const handleDeleteLog = () => {
@@ -249,7 +251,7 @@ export default function AdminDashboardPage() {
       variant: "destructive",
     });
 
-    setLogToDelete(null); // Close the dialog
+    setLogToDelete(null);
   };
   
   const handleDeleteCashLog = () => {
@@ -267,7 +269,7 @@ export default function AdminDashboardPage() {
       setCashLogToDelete(null);
   }
 
-  if (isUserLoading || !user || !isAdmin) {
+  if (isUserLoading || isVerifying || !user) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div>Loading & Verifying Access...</div>

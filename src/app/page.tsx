@@ -1,25 +1,37 @@
 'use client';
-import { useUser, useFirestore, useAuth } from '@/firebase';
+import { useUser, useFirestore } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
-import { signOut } from 'firebase/auth';
 
 import Header from '@/components/header';
 import BillingSystem from '@/components/billing-system';
+import { useAuth } from '@/firebase';
 
 export default function Home() {
   const { user, isUserLoading } = useUser();
   const router = useRouter();
   const firestore = useFirestore();
-  const auth = useAuth();
 
   useEffect(() => {
-    if (!isUserLoading && !user) {
-        // If no user is logged in, redirect to the login page.
-        router.push('/login');
+    if (isUserLoading) {
+      return; 
     }
-  }, [user, isUserLoading, router]);
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+    // If the user is logged in, check if they are an admin.
+    // Regular users will stay on this page.
+    if (firestore) {
+      const adminDocRef = doc(firestore, 'roles_admin', user.uid);
+      getDoc(adminDocRef).then(adminDoc => {
+        if (adminDoc.exists()) {
+          router.push('/admin/dashboard');
+        }
+      });
+    }
+  }, [user, isUserLoading, router, firestore]);
 
   // When loading or if the user is not a standard user, show a loading screen.
   // The dashboard pages will handle redirection for admins or other roles.

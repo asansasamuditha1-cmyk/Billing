@@ -19,8 +19,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc, serverTimestamp } from 'firebase/firestore';
-import { useAuth, useFirestore, setDocumentNonBlocking } from '@/firebase';
+import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { useAuth, useFirestore } from '@/firebase';
 
 const registerSchema = z
   .object({
@@ -56,7 +56,18 @@ export default function RegisterPage() {
   });
 
   const onSubmit = async (data: RegisterFormValues) => {
+    if (!auth || !firestore) {
+      toast({
+        title: 'Error',
+        description: 'Firebase is not initialized.',
+        variant: 'destructive'
+      });
+      return;
+    }
     setIsLoading(true);
+    
+    const logRef = doc(firestore, 'registrationLogs', `failed_${Date.now()}`);
+
     try {
       const userCredential = await createUserWithEmailAndPassword(
         auth,
@@ -64,6 +75,8 @@ export default function RegisterPage() {
         data.password
       );
       const user = userCredential.user;
+
+      const batch = writeBatch(firestore);
 
       const userDocRef = doc(firestore, 'users', user.uid);
       const userData = {
@@ -74,21 +87,20 @@ export default function RegisterPage() {
         lastName: data.lastName,
         registrationDate: serverTimestamp(),
         lastLogin: serverTimestamp(),
-        role: 'user', // Explicitly set role to 'user'
+        role: 'user',
       };
-      
-      setDocumentNonBlocking(userDocRef, userData, { merge: true });
+      batch.set(userDocRef, userData);
 
-      const logRef = doc(firestore, 'registrationLogs', user.uid);
-       setDocumentNonBlocking(logRef, {
+      const successLogRef = doc(firestore, 'registrationLogs', user.uid);
+      batch.set(successLogRef, {
         id: user.uid,
         userId: user.uid,
         registrationTime: serverTimestamp(),
-        ipAddress: 'unknown', // Can't get this on client
         userAgent: navigator.userAgent,
         successful: true,
-      }, { merge: true });
+      });
 
+      await batch.commit();
 
       toast({
         title: 'Registration Successful',
@@ -97,15 +109,18 @@ export default function RegisterPage() {
       router.push('/dashboard');
     } catch (error: any) {
       console.error('Registration Error:', error);
-       const logRef = doc(firestore, 'registrationLogs', `failed_${Date.now()}`);
-      setDocumentNonBlocking(logRef, {
+      
+      const failLogRef = doc(firestore, 'registrationLogs', `failed_${Date.now()}`);
+      const failLogData = {
         id: `failed_${Date.now()}`,
         registrationTime: serverTimestamp(),
-        ipAddress: 'unknown',
         userAgent: navigator.userAgent,
         successful: false,
         failureReason: error.message,
-      }, {merge: true});
+        attemptedEmail: data.email
+      };
+      // Not using non-blocking here as we want to ensure logs are written
+      await writeBatch(firestore).set(failLogRef, failLogData).commit();
 
       toast({
         variant: 'destructive',

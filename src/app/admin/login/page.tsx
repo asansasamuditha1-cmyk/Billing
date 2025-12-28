@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState } from 'react';
@@ -71,13 +70,18 @@ export default function AdminLoginPage() {
       const adminDoc = await getDoc(adminDocRef);
 
       if (!adminDoc.exists()) {
-        await auth.signOut(); // Log out the user if they are not an admin
-        throw new Error('auth/not-an-admin');
+        await auth.signOut();
+        toast({
+          variant: 'destructive',
+          title: 'Access Denied',
+          description: 'You do not have administrative privileges.',
+        });
+        setIsLoading(false);
+        return;
       }
-
-      // Update last login timestamp for the admin
+      
       const userDocRef = doc(firestore, 'users', user.uid);
-      setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
+      await setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
 
       toast({
         title: 'Admin Login Successful',
@@ -89,19 +93,15 @@ export default function AdminLoginPage() {
       console.error('Admin Login Error:', error);
       let description = 'An unexpected error occurred. Please try again.';
       
-      if (error.code) {
-        switch (error.code) {
-          case 'auth/user-not-found':
-          case 'auth/wrong-password':
-          case 'auth/invalid-credential':
-            description = 'Invalid email or password. Please check your credentials and try again.';
-            break;
-          case 'auth/too-many-requests':
-            description = 'Access to this account has been temporarily disabled due to many failed login attempts. You can immediately restore it by resetting your password or you can try again later.';
-            break;
-        }
-      } else if (error.message === 'auth/not-an-admin') {
-         description = 'You do not have administrative privileges.';
+      switch (error.code) {
+        case 'auth/user-not-found':
+        case 'auth/wrong-password':
+        case 'auth/invalid-credential':
+          description = 'Invalid email or password. Please check your credentials and try again.';
+          break;
+        case 'auth/too-many-requests':
+          description = 'Access to this account has been temporarily disabled due to many failed login attempts. You can immediately restore it by resetting your password or you can try again later.';
+          break;
       }
       
       toast({
