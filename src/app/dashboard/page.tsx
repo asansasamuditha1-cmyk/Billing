@@ -70,7 +70,7 @@ export default function DashboardPage() {
                 </div>
               </CardHeader>
               <CardContent className="flex flex-col gap-2 font-medium">
-                 <Button variant="ghost" className="justify-start gap-2 text-primary bg-accent">
+                 <Button variant="ghost" className="justify-start gap-2 text-primary bg-primary/10">
                   <LayoutDashboard /> Dashboard
                 </Button>
                  <Button variant="ghost" className="justify-start gap-2">
