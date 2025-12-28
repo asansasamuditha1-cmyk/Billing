@@ -10,12 +10,14 @@ import { Button } from '@/components/ui/button';
 import { signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase';
 import { doc, getDoc } from 'firebase/firestore';
+import { useTranslation } from 'react-i18next';
 
 export default function DashboardPage() {
   const { user, isUserLoading } = useUser();
   const router = useRouter();
   const auth = useAuth();
   const firestore = useFirestore();
+  const { t } = useTranslation();
 
 
   useEffect(() => {
@@ -66,24 +68,24 @@ export default function DashboardPage() {
                   <CardTitle className="text-xl">
                     {user.displayName || user.email?.split('@')[0]}
                   </CardTitle>
-                  <p className="text-sm text-muted-foreground">User</p>
+                  <p className="text-sm text-muted-foreground">{t('user')}</p>
                 </div>
               </CardHeader>
               <CardContent className="flex flex-col gap-2 font-medium">
                  <Button variant="ghost" className="justify-start gap-2 text-primary bg-primary/10">
-                  <LayoutDashboard /> Dashboard
+                  <LayoutDashboard /> {t('dashboard')}
                 </Button>
                  <Button variant="ghost" className="justify-start gap-2">
-                  <UserIcon /> Profile
+                  <UserIcon /> {t('profile')}
                 </Button>
                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/')}>
-                  <Barcode /> Start Billing
+                  <Barcode /> {t('start_billing')}
                 </Button>
                  <Button variant="ghost" className="justify-start gap-2">
-                  <History /> Order History
+                  <History /> {t('order_history')}
                 </Button>
                 <Button variant="destructive" className="justify-start gap-2 mt-4" onClick={handleLogout}>
-                  <LogOut /> Logout
+                  <LogOut /> {t('logout')}
                 </Button>
               </CardContent>
             </Card>
@@ -92,22 +94,22 @@ export default function DashboardPage() {
           <div className="lg:col-span-9 space-y-8">
             <Card>
               <CardHeader>
-                <CardTitle>Welcome to Your Dashboard</CardTitle>
+                <CardTitle>{t('welcome_to_dashboard')}</CardTitle>
                 <CardDescription>
-                  Manage your profile, view history, and start new transactions.
+                  {t('dashboard_description')}
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-2">
                    <Card className="flex flex-col items-center justify-center p-6 text-center hover:bg-accent/50 transition-colors cursor-pointer" onClick={() => router.push('/')}>
                       <ShoppingCart className="h-12 w-12 text-primary mb-4" />
-                      <h3 className="text-lg font-semibold">Start New Billing</h3>
-                      <p className="text-sm text-muted-foreground mt-1">Begin a new transaction at the checkout.</p>
+                      <h3 className="text-lg font-semibold">{t('start_new_billing')}</h3>
+                      <p className="text-sm text-muted-foreground mt-1">{t('start_new_billing_description')}</p>
                    </Card>
                    <Card className="flex flex-col items-center justify-center p-6 text-center hover:bg-accent/50 transition-colors cursor-pointer">
                       <History className="h-12 w-12 text-primary mb-4" />
-                      <h3 className="text-lg font-semibold">View Order History</h3>
-                      <p className="text-sm text-muted-foreground mt-1">Review your past purchases and receipts.</p>
+                      <h3 className="text-lg font-semibold">{t('view_order_history')}</h3>
+                      <p className="text-sm text-muted-foreground mt-1">{t('view_order_history_description')}</p>
                    </Card>
                 </div>
               </CardContent>

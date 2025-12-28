@@ -1,0 +1,16 @@
+{
+  "swiftpay_checkout": "SwiftPay Checkout",
+  "welcome": "வரவேற்பு",
+  "dashboard": "แดชบอร์ด",
+  "profile": "โปรไฟล์",
+  "start_billing": "பில்லிங்கைத் தொடங்கு",
+  "order_history": "ஆர்டர் வரலாறு",
+  "logout": "ออกจากระบบ",
+  "user": "பயனர்",
+  "welcome_to_dashboard": "உங்கள் டாஷ்போர்டுக்கு வரவேற்கிறோம்",
+  "dashboard_description": "உங்கள் சுயவிவரத்தை நிர்வகிக்கவும், வரலாற்றைக் காணவும், புதிய பரிவர்த்தனைகளைத் தொடங்கவும்.",
+  "start_new_billing": "புதிய பில்லிங்கைத் தொடங்கு",
+  "start_new_billing_description": "செக் அவுட்டில் ஒரு புதிய பரிவர்த்தனையைத் தொடங்குங்கள்.",
+  "view_order_history": "ஆர்டர் வரலாற்றைக் காண்க",
+  "view_order_history_description": "உங்கள் கடந்தகால கொள்முதல் மற்றும் ரசீதுகளை மதிப்பாய்வு செய்யவும்."
+}

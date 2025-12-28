@@ -1,0 +1,16 @@
+{
+  "swiftpay_checkout": "SwiftPay Checkout",
+  "welcome": "Welcome",
+  "dashboard": "Dashboard",
+  "profile": "Profile",
+  "start_billing": "Start Billing",
+  "order_history": "Order History",
+  "logout": "Logout",
+  "user": "User",
+  "welcome_to_dashboard": "Welcome to Your Dashboard",
+  "dashboard_description": "Manage your profile, view history, and start new transactions.",
+  "start_new_billing": "Start New Billing",
+  "start_new_billing_description": "Begin a new transaction at the checkout.",
+  "view_order_history": "View Order History",
+  "view_order_history_description": "Review your past purchases and receipts."
+}
