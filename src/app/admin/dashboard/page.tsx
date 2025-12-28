@@ -76,7 +76,7 @@ export default function AdminDashboardPage() {
   const { data: registrationLogs, isLoading: logsLoading } = useCollection<RegistrationLog>(registrationLogsQuery);
   const { data: products, isLoading: productsLoading } = useCollection<Product>(productsQuery);
   
-  const totalUsers = users ? users.length : 0;
+  const totalUsers = users ? users.length : '...';
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -208,7 +208,7 @@ export default function AdminDashboardPage() {
                  <Button variant="ghost" className="justify-start gap-2 text-primary bg-primary/10">
                   <LayoutDashboard /> Dashboard
                 </Button>
-                 <Button variant="ghost" className="justify-start gap-2">
+                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/admin/user-management')}>
                   <Users /> User Management
                 </Button>
                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/')}>
@@ -232,7 +232,7 @@ export default function AdminDashboardPage() {
                     <Users className="h-4 w-4 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold">{usersLoading ? '...' : totalUsers}</div>
+                    <div className="text-2xl font-bold">{totalUsers}</div>
                      <p className="text-xs text-muted-foreground">
                       {usersError ? 'Error loading users' : 'Total registered users'}
                     </p>
