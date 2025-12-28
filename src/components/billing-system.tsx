@@ -32,7 +32,7 @@ type Transaction = {
   date: string;
 };
 
-const TAX_RATE = 0.08; // 8% sales tax
+const TAX_RATE = 0.0; // 0% sales tax
 
 export default function BillingSystem() {
   const firestore = useFirestore();
@@ -235,7 +235,7 @@ export default function BillingSystem() {
               <div className="space-y-1 text-sm">
                 <div className="flex justify-between"><span>Subtotal</span><span>Rs.{lastTransaction.subtotal.toFixed(2)}</span></div>
                 {lastTransaction.discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount</span><span>-Rs.{lastTransaction.discountAmount.toFixed(2)}</span></div>}
-                <div className="flex justify-between"><span>Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span>Rs.{lastTransaction.taxAmount.toFixed(2)}</span></div>
+                {lastTransaction.taxAmount > 0 && <div className="flex justify-between"><span>Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span>Rs.{lastTransaction.taxAmount.toFixed(2)}</span></div>}
               </div>
               <Separator className="my-2" />
               <div className="flex justify-between font-bold text-lg"><span>Total</span><span>Rs.{lastTransaction.total.toFixed(2)}</span></div>
@@ -369,7 +369,7 @@ export default function BillingSystem() {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between"><span>Subtotal</span><span className="font-medium">Rs.{subtotal.toFixed(2)}</span></div>
                 {discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount ({appliedDiscount.value}%)</span><span className="font-medium">-Rs.{discountAmount.toFixed(2)}</span></div>}
-                <div className="flex justify-between"><span>Sales Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span className="font-medium">Rs.{taxAmount.toFixed(2)}</span></div>
+                {taxAmount > 0 && <div className="flex justify-between"><span>Sales Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span className="font-medium">Rs.{taxAmount.toFixed(2)}</span></div>}
               </div>
               <Separator />
               <div className="flex justify-between text-xl font-bold"><span>Total</span><span>Rs.{total.toFixed(2)}</span></div>
