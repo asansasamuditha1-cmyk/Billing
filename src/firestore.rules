@@ -73,7 +73,7 @@ service cloud.firestore {
      * @allow (create) A new user creating their own profile document: `create /users/user_abc` where auth.uid is 'user_abc'.
      * @allow (get) An existing user reading or modifying their own profile: `get /users/user_abc` where auth.uid is 'user_abc'.
      * @allow (list) An admin can list all users.
-     * @allow (update) An existing user can update their own profile.
+     * @allow (update) An existing user can update their own profile. The user's ID must not change.
      * @deny (list) A non-admin user trying to list all users in the system: `list /users`.
      * @deny (create, update) A user trying to create or modify another user's profile: `update /users/user_xyz` where auth.uid is 'user_abc'.
      * @deny (delete) A non-admin attempting to delete a profile document.
@@ -82,7 +82,7 @@ service cloud.firestore {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
       allow create: if isOwner(userId) && request.resource.data.id == userId && request.resource.data.role == 'user';
-      allow update: if isOwner(userId) && isExistingDoc() && request.resource.data.id == resource.data.id && request.resource.data.role == resource.data.role;
+      allow update: if isOwner(userId) && isExistingDoc() && request.resource.data.id == resource.data.id;
       allow delete: if isAdmin();
 
       /**
