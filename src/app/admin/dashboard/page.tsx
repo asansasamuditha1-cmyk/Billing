@@ -21,6 +21,8 @@ import { useToast } from '@/hooks/use-toast';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import type { Product } from '@/lib/products';
+import type { User as FirebaseUserType } from '@/docs/backend-types';
+
 
 const productSchema = z.object({
   name: z.string().min(3, { message: "Product name must be at least 3 characters." }),
@@ -55,6 +57,11 @@ export default function AdminDashboardPage() {
     resolver: zodResolver(productSchema),
   });
 
+  const usersQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return collection(firestore, 'users');
+  }, [firestore]);
+
   const registrationLogsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, 'registrationLogs'), orderBy('registrationTime', 'desc'), limit(10));
@@ -65,12 +72,11 @@ export default function AdminDashboardPage() {
     return query(collection(firestore, 'products'), orderBy('name'));
   }, [firestore]);
 
+  const { data: users, isLoading: usersLoading, error: usersError } = useCollection<FirebaseUserType>(usersQuery);
   const { data: registrationLogs, isLoading: logsLoading } = useCollection<RegistrationLog>(registrationLogsQuery);
   const { data: products, isLoading: productsLoading } = useCollection<Product>(productsQuery);
   
-  const totalUsers = 'N/A';
-  const usersLoading = false;
-  const usersError = true;
+  const totalUsers = users ? users.length : 0;
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -227,8 +233,8 @@ export default function AdminDashboardPage() {
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold">{usersLoading ? '...' : totalUsers}</div>
-                    <p className="text-xs text-muted-foreground">
-                      {usersError ? 'Cannot display users due to security rules' : 'Total registered users'}
+                     <p className="text-xs text-muted-foreground">
+                      {usersError ? 'Error loading users' : 'Total registered users'}
                     </p>
                   </CardContent>
                 </Card>

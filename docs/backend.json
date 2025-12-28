@@ -1,7 +1,6 @@
 {
   "entities": {
     "User": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "User",
       "type": "object",
       "description": "Represents a user within the SwiftPay Checkout system.",
@@ -53,7 +52,6 @@
       ]
     },
     "Product": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "Product",
       "type": "object",
       "description": "Represents a product in the supermarket.",
@@ -90,7 +88,6 @@
       "required": ["id", "name", "price", "stock", "barcode", "imageUrl", "imageHint"]
     },
     "LoginAttempt": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "LoginAttempt",
       "type": "object",
       "description": "Represents a login attempt, successful or failed, for auditing and security purposes.",
@@ -131,7 +128,6 @@
       ]
     },
     "RegistrationLog": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "RegistrationLog",
       "type": "object",
       "description": "Logs user registration attempts, successful or failed, for auditing purposes.",

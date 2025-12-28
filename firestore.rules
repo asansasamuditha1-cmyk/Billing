@@ -5,7 +5,7 @@
  * and security monitoring.
  *
  * Data Structure:
- * - /users/{userId}: Private user profiles. Each user can only access their own document.
+ * - /users/{userId}: Private user profiles. Each user can only access their own document. Admins can list all users.
  * - /users/{userId}/loginAttempts/{loginAttemptId}: A private subcollection logging a user's
  *   login history, accessible only to that user.
  * - /roles_admin/{userId}: A lookup collection where the existence of a document signifies
@@ -17,11 +17,11 @@
  *   but writable only by administrators.
  *
  * Key Security Decisions:
- * - User Enumeration Disabled: Listing documents in the top-level `/users` collection is
- *   explicitly forbidden to prevent scraping of user data.
+ * - User Enumeration Disabled for Non-Admins: Listing documents in the top-level `/users` collection is
+ *   explicitly forbidden for non-admins to prevent scraping of user data.
  * - Admin Privilege Management: Admin roles are not managed through client-side writes.
  *   The `/roles_admin` collection is read-only from the client to prevent any user from
- *   granting themselves admin privileges.
+ *   granting themselves admin privileges (except for initial creation).
  * - Immutable Audit Logs: Both `loginAttempts` and `registrationLogs` are append-only.
  *   Once created, they cannot be updated or deleted by clients, ensuring the integrity
  *   of the audit trail.
@@ -66,15 +66,17 @@ service cloud.firestore {
      * @description Manages user profile data.
      * @path /users/{userId}
      * @allow (create) A new user creating their own profile document: `create /users/user_abc` where auth.uid is 'user_abc'.
-     * @allow (get, update) An existing user reading or modifying their own profile: `get /users/user_abc` where auth.uid is 'user_abc'.
-     * @deny (list) Any user trying to list all users in the system: `list /users`.
+     * @allow (get) An existing user reading or modifying their own profile: `get /users/user_abc` where auth.uid is 'user_abc'.
+     * @allow (list) An admin can list all users.
+     * @allow (update) An existing user can update their own profile.
+     * @deny (list) A non-admin user trying to list all users in the system: `list /users`.
      * @deny (create, update) A user trying to create or modify another user's profile: `update /users/user_xyz` where auth.uid is 'user_abc'.
      * @deny (delete) Any user attempting to delete a profile document.
-     * @principle Restricts access to a user's own data tree and prevents user enumeration.
+     * @principle Restricts access to a user's own data tree and prevents user enumeration for non-admins.
      */
     match /users/{userId} {
       allow get: if isOwner(userId);
-      allow list: if false; // Disallow listing all users for security
+      allow list: if isAdmin();
       allow create: if isOwner(userId) && request.resource.data.id == userId && (request.resource.data.role == 'user' || request.resource.data.role == 'admin');
       allow update: if isOwner(userId) && isExistingDoc() && request.resource.data.id == resource.data.id && request.resource.data.role == resource.data.role;
       allow delete: if false;
