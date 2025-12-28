@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import Image from 'next/image';
 import {
   Barcode, PlusCircle, MinusCircle, Trash2, X, TicketPercent,
@@ -81,7 +81,7 @@ export default function BillingSystem() {
     return selectedProductInfo.stock;
   }, [selectedProductInfo]);
 
-  const addToCart = (productId: string, quantity: number) => {
+  const addToCart = useCallback((productId: string, quantity: number) => {
     if (!products) return false;
     const productToAdd = products.find(p => p.id === productId);
     if (!productToAdd) {
@@ -115,7 +115,7 @@ export default function BillingSystem() {
         description: `${quantity} ${productToAdd.unit} of ${productToAdd.name} has been added to the cart.`,
     });
     return true;
-  };
+  }, [products, cart, toast]);
 
   useEffect(() => {
     if (isCameraScannerOpen) {
@@ -168,7 +168,7 @@ export default function BillingSystem() {
 
       return () => clearTimeout(timer);
     }
-  }, [isCameraScannerOpen, products, toast, cart]);
+  }, [isCameraScannerOpen, addToCart, toast]);
 
 
   const handleBarcodeSubmit = (e: React.FormEvent) => {
