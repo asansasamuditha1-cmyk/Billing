@@ -135,7 +135,7 @@ export default function OrderHistoryPage() {
                  <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/dashboard')}>
                   <LayoutDashboard /> Dashboard
                 </Button>
-                 <Button variant="ghost" className="justify-start gap-2">
+                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/dashboard/profile')}>
                   <UserIcon /> Profile
                 </Button>
                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/')}>

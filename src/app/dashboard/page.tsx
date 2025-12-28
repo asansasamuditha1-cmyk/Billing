@@ -75,7 +75,7 @@ export default function DashboardPage() {
                  <Button variant="ghost" className="justify-start gap-2 text-primary bg-primary/10">
                   <LayoutDashboard /> {t('dashboard')}
                 </Button>
-                 <Button variant="ghost" className="justify-start gap-2">
+                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/dashboard/profile')}>
                   <UserIcon /> {t('profile')}
                 </Button>
                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/')}>
