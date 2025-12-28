@@ -26,7 +26,9 @@ export default function Header() {
   };
   
   const changeLanguage = (lng: string) => {
-    i18n.changeLanguage(lng);
+    if (i18n.isInitialized) {
+      i18n.changeLanguage(lng);
+    }
   };
 
   return (
