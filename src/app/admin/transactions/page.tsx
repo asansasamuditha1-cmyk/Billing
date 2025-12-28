@@ -1,3 +1,4 @@
+
 'use client';
 import Header from '@/components/header';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, setDocumentNonBlocking, addDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase';
@@ -54,6 +55,7 @@ export default function TransactionAnalysisPage() {
   const auth = useAuth();
   const firestore = useFirestore();
   const { toast } = useToast();
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const [transactionToDelete, setTransactionToDelete] = useState<Transaction | null>(null);
@@ -66,14 +68,14 @@ export default function TransactionAnalysisPage() {
 
 
   const transactionsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
+    if (!firestore || !isAdmin) return null;
     return query(collection(firestore, 'transactions'), orderBy('createdAt', 'desc'));
-  }, [firestore]);
+  }, [firestore, isAdmin]);
   
   const appStateQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
+    if (!firestore || !isAdmin) return null;
     return doc(firestore, 'app_state', 'cashDrawer');
-  }, [firestore]);
+  }, [firestore, isAdmin]);
 
   const { data: transactions, isLoading: transactionsLoading } = useCollection<Transaction>(transactionsQuery);
   const { data: appState, isLoading: appStateLoading } = useDoc<AppState>(appStateQuery);
@@ -87,7 +89,9 @@ export default function TransactionAnalysisPage() {
       const checkAdmin = async () => {
         const adminDocRef = doc(firestore, 'roles_admin', user.uid);
         const adminDoc = await getDoc(adminDocRef);
-        if (!adminDoc.exists()) {
+        if (adminDoc.exists()) {
+          setIsAdmin(true);
+        } else {
           if (auth) await signOut(auth);
           router.push('/login');
         }
@@ -242,8 +246,8 @@ export default function TransactionAnalysisPage() {
   };
 
 
-  if (isUserLoading || !user || appStateLoading) {
-    return <div className="flex h-screen items-center justify-center"><div>Loading...</div></div>;
+  if (isUserLoading || !user || !isAdmin || appStateLoading) {
+    return <div className="flex h-screen items-center justify-center"><div>Loading & Verifying Access...</div></div>;
   }
   
   if (selectedTransaction) {
@@ -590,3 +594,5 @@ export default function TransactionAnalysisPage() {
     </>
   );
 }
+
+    
