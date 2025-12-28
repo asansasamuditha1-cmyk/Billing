@@ -74,7 +74,7 @@ export default function RegisterPage() {
         lastName: data.lastName,
         registrationDate: serverTimestamp(),
         lastLogin: serverTimestamp(),
-        role: 'user',
+        role: 'user', // Explicitly set role to 'user'
       };
       
       setDocumentNonBlocking(userDocRef, userData, { merge: true });
