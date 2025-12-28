@@ -1,0 +1,126 @@
+/**
+ * Core Philosophy: This ruleset enforces a strict security model with a clear separation
+ * between standard user data and administrative audit logs. The primary goal is to
+ * protect user privacy while providing admins with the necessary tools for auditing
+ * and security monitoring.
+ *
+ * Data Structure:
+ * - /users/{userId}: Private user profiles. Each user can only access their own document.
+ * - /users/{userId}/loginAttempts/{loginAttemptId}: A private subcollection logging a user's
+ *   login history, accessible only to that user.
+ * - /roles_admin/{userId}: A lookup collection where the existence of a document signifies
+ *   that the user is an administrator. This is managed server-side.
+ * - /registrationLogs/{registrationLogId}: A global collection for auditing all registration
+ *   attempts. New logs can be created by any authenticated session (including anonymous),
+ *   but they can only be read by administrators.
+ *
+ * Key Security Decisions:
+ * - User Enumeration Disabled: Listing documents in the top-level `/users` collection is
+ *   explicitly forbidden to prevent scraping of user data.
+ * - Admin Privilege Management: Admin roles are not managed through client-side writes.
+ *   The `/roles_admin` collection is read-only from the client to prevent any user from
+ *   granting themselves admin privileges.
+ * - Immutable Audit Logs: Both `loginAttempts` and `registrationLogs` are append-only.
+ *   Once created, they cannot be updated or deleted by clients, ensuring the integrity
+ *   of the audit trail.
+ * - Segregated Data for Security: User-private data is kept entirely separate from
+ *   admin-only audit logs, which simplifies rules and prevents data leakage.
+ *
+ * Denormalization for Authorization:
+ * This ruleset uses an existence-based check against the `/roles_admin/{userId}` collection
+ * to determine administrative privileges. The `isAdmin()` helper function performs a `get()`
+ * call to this path. This is a secure and performant way to manage global roles without
+ * needing to query different collections or rely on potentially mutable role fields
+ * on a user document.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions for reusable logic
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Checks if the document being written to already exists.
+    function isExistingDoc() {
+      return resource != null;
+    }
+
+    // Checks if the requesting user has an admin role document.
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    /**
+     * @description Manages user profile data.
+     * @path /users/{userId}
+     * @allow (create) A new user creating their own profile document: `create /users/user_abc` where auth.uid is 'user_abc'.
+     * @allow (get, update) An existing user reading or modifying their own profile: `get /users/user_abc` where auth.uid is 'user_abc'.
+     * @deny (list) Any user trying to list all users in the system: `list /users`.
+     * @deny (create, update) A user trying to create or modify another user's profile: `update /users/user_xyz` where auth.uid is 'user_abc'.
+     * @deny (delete) Any user attempting to delete a profile document.
+     * @principle Restricts access to a user's own data tree and prevents user enumeration.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && request.resource.data.id == userId && request.resource.data.role == 'user';
+      allow update: if isOwner(userId) && isExistingDoc() && request.resource.data.id == resource.data.id && request.resource.data.role == resource.data.role;
+      allow delete: if false;
+
+      /**
+       * @description Stores a user's login history. Logs are immutable.
+       * @path /users/{userId}/loginAttempts/{loginAttemptId}
+       * @allow (create) A user creating a new login attempt log for themselves: `create /users/user_abc/loginAttempts/log_123` where auth.uid is 'user_abc'.
+       * @allow (get, list) A user reading their own login history: `get /users/user_abc/loginAttempts/log_123` where auth.uid is 'user_abc'.
+       * @deny (update, delete) A user trying to modify or delete a past login attempt log.
+       * @deny (get, list, create) A user trying to access another user's login history.
+       * @principle Enforces document ownership and ensures audit log immutability.
+       */
+      match /loginAttempts/{loginAttemptId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    /**
+     * @description A read-only collection for checking admin privileges. Existence of a doc implies admin role.
+     * @path /roles_admin/{userId}
+     * @allow (get, list) Any signed-in user checking for admin roles (required for the isAdmin() function to work for all users).
+     * @deny (create, update, delete) All write operations are denied from the client to prevent self-promotion of privileges. Admins must be assigned server-side.
+     * @principle Prevents client-side privilege escalation by making role assignments read-only.
+     */
+    match /roles_admin/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    /**
+     * @description Global, immutable logs of all user registration attempts.
+     * @path /registrationLogs/{registrationLogId}
+     * @allow (create) Any authenticated session (including anonymous) creating a registration log entry.
+     * @allow (get, list) An administrator reading the registration logs for auditing purposes.
+     * @deny (get, list) A non-admin user trying to read any registration logs.
+     * @deny (update, delete) Any user trying to modify or delete registration logs.
+     * @principle Provides a secure, append-only audit trail for registrations, readable only by administrators.
+     */
+    match /registrationLogs/{registrationLogId} {
+      allow get: if isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn();
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
