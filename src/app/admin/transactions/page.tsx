@@ -22,6 +22,8 @@ import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Textarea } from '@/components/ui/textarea';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 
 interface TransactionItem {
@@ -61,7 +63,6 @@ export default function TransactionAnalysisPage() {
   const [isReportDialogOpen, setReportDialogOpen] = useState(false);
   const [discrepancyNotes, setDiscrepancyNotes] = useState('');
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
-  const transactionsTableRef = useRef<HTMLDivElement>(null);
 
 
   const transactionsQuery = useMemoFirebase(() => {
@@ -135,23 +136,41 @@ export default function TransactionAnalysisPage() {
     setTransactionToDelete(null);
   };
   
-  const handleDownloadPdf = async () => {
-    const element = transactionsTableRef.current;
-    if (!element) return;
-    
-    toast({ title: "Generating PDF...", description: "Please wait a moment." });
+  const handleDownloadPdf = () => {
+    if (!transactions) {
+      toast({
+        title: 'No Transactions',
+        description: 'There are no transactions to download.',
+        variant: 'destructive',
+      });
+      return;
+    }
 
-    const html2pdf = (await import('html2pdf.js')).default;
-    
-    const options = {
-      margin:       0.5,
-      filename:     `transactions-report-${new Date().toISOString().split('T')[0]}.pdf`,
-      image:        { type: 'jpeg', quality: 0.98 },
-      html2canvas:  { scale: 2, useCORS: true },
-      jsPDF:        { unit: 'in', format: 'letter', orientation: 'landscape' }
-    };
+    toast({ title: 'Generating PDF...', description: 'Please wait a moment.' });
 
-    html2pdf().from(element).set(options).save();
+    const doc = new jsPDF({ orientation: 'landscape' });
+
+    doc.setFontSize(18);
+    doc.text('Transactions Report', 14, 22);
+    doc.setFontSize(11);
+    doc.setTextColor(100);
+    doc.text(`Generated on: ${new Date().toLocaleString()}`, 14, 30);
+
+    autoTable(doc, {
+      startY: 35,
+      head: [['Date', 'User ID', 'Items', 'Payment', 'Total']],
+      body: transactions.map(tx => [
+        tx.createdAt.toDate().toLocaleString(),
+        tx.userId,
+        tx.items.length,
+        tx.paymentMethod,
+        `Rs.${tx.total.toFixed(2)}`,
+      ]),
+      headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+      styles: { cellPadding: 2, fontSize: 8 },
+    });
+
+    doc.save(`transactions-report-${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
 
@@ -455,48 +474,45 @@ export default function TransactionAnalysisPage() {
                 </Button>
               </CardHeader>
               <CardContent>
-                <div ref={transactionsTableRef}>
-                  <h1 className="text-2xl font-bold text-center mb-4 hidden print:block">Transactions Report</h1>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Date</TableHead>
-                        <TableHead>User ID</TableHead>
-                        <TableHead>Items</TableHead>
-                        <TableHead>Payment</TableHead>
-                        <TableHead className="text-right">Total</TableHead>
-                        <TableHead className="text-center no-print">Action</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {transactionsLoading ? (
-                        <TableRow><TableCell colSpan={6} className="text-center">Loading transactions...</TableCell></TableRow>
-                      ) : transactions && transactions.length > 0 ? (
-                        transactions.map(tx => (
-                          <TableRow key={tx.id}>
-                            <TableCell className="font-medium">{tx.createdAt.toDate().toLocaleString()}</TableCell>
-                            <TableCell className="text-xs font-mono">{tx.userId}</TableCell>
-                            <TableCell>{tx.items.length}</TableCell>
-                            <TableCell>
-                              <Badge variant="secondary">{tx.paymentMethod}</Badge>
-                            </TableCell>
-                            <TableCell className="text-right font-mono">Rs.{tx.total.toFixed(2)}</TableCell>
-                            <TableCell className="text-center space-x-1 no-print">
-                              <Button variant="ghost" size="icon" onClick={() => setSelectedTransaction(tx)}>
-                                  <Receipt className="h-4 w-4"/>
-                              </Button>
-                              <Button variant="ghost" size="icon" className="text-destructive/70 hover:text-destructive" onClick={() => setTransactionToDelete(tx)}>
-                                  <Trash2 className="h-4 w-4"/>
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      ) : (
-                        <TableRow><TableCell colSpan={6} className="text-center">No transactions found.</TableCell></TableRow>
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>User ID</TableHead>
+                      <TableHead>Items</TableHead>
+                      <TableHead>Payment</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                      <TableHead className="text-center no-print">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {transactionsLoading ? (
+                      <TableRow><TableCell colSpan={6} className="text-center">Loading transactions...</TableCell></TableRow>
+                    ) : transactions && transactions.length > 0 ? (
+                      transactions.map(tx => (
+                        <TableRow key={tx.id}>
+                          <TableCell className="font-medium">{tx.createdAt.toDate().toLocaleString()}</TableCell>
+                          <TableCell className="text-xs font-mono">{tx.userId}</TableCell>
+                          <TableCell>{tx.items.length}</TableCell>
+                          <TableCell>
+                            <Badge variant="secondary">{tx.paymentMethod}</Badge>
+                          </TableCell>
+                          <TableCell className="text-right font-mono">Rs.{tx.total.toFixed(2)}</TableCell>
+                          <TableCell className="text-center space-x-1 no-print">
+                            <Button variant="ghost" size="icon" onClick={() => setSelectedTransaction(tx)}>
+                                <Receipt className="h-4 w-4"/>
+                            </Button>
+                            <Button variant="ghost" size="icon" className="text-destructive/70 hover:text-destructive" onClick={() => setTransactionToDelete(tx)}>
+                                <Trash2 className="h-4 w-4"/>
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow><TableCell colSpan={6} className="text-center">No transactions found.</TableCell></TableRow>
+                    )}
+                  </TableBody>
+                </Table>
               </CardContent>
             </Card>
           </div>
