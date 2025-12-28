@@ -87,6 +87,44 @@
       },
       "required": ["id", "name", "price", "stock", "barcode", "imageUrl", "imageHint"]
     },
+    "Transaction": {
+      "title": "Transaction",
+      "type": "object",
+      "description": "Represents a completed sales transaction.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the transaction."
+        },
+        "userId": {
+          "type": "string",
+          "description": "ID of the user who processed the transaction."
+        },
+        "items": {
+          "type": "array",
+          "description": "List of items in the transaction.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "price": { "type": "number" },
+              "quantity": { "type": "number" }
+            },
+            "required": ["id", "name", "price", "quantity"]
+          }
+        },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "items", "subtotal", "total", "paymentMethod", "createdAt"]
+    },
     "LoginAttempt": {
       "title": "LoginAttempt",
       "type": "object",
@@ -169,6 +207,17 @@
         "userAgent",
         "successful"
       ]
+    },
+     "AppState": {
+      "title": "AppState",
+      "type": "object",
+      "description": "Represents global application state settings.",
+      "properties": {
+        "initialCashInDrawer": {
+          "type": "number",
+          "description": "The starting cash amount in the drawer for the day."
+        }
+      }
     }
   },
   "auth": {
@@ -207,6 +256,22 @@
             {
               "name": "productId",
               "description": "The unique identifier for the product."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/transactions/{transactionId}",
+        "definition": {
+          "entityName": "Transaction",
+          "schema": {
+            "$ref": "#/backend/entities/Transaction"
+          },
+          "description": "Stores details of each completed transaction. Writable by the user who created it, readable by admins.",
+          "params": [
+            {
+              "name": "transactionId",
+              "description": "The unique identifier for the transaction."
             }
           ]
         }
@@ -262,8 +327,24 @@
             }
           ]
         }
+      },
+       {
+        "path": "/app_state/{stateId}",
+        "definition": {
+          "entityName": "AppState",
+          "schema": {
+            "$ref": "#/backend/entities/AppState"
+          },
+          "description": "Stores global application state, such as initial cash in drawer. Only accessible by admins.",
+          "params": [
+            {
+              "name": "stateId",
+              "description": "The unique identifier for the state document (e.g., 'cashDrawer')."
+            }
+          ]
+        }
       }
     ],
-    "reasoning": "This Firestore structure is designed to provide a secure and scalable logging and registration system, separating user and admin roles while ensuring high validation and security. It leverages denormalization and structural segregation to optimize security rules and enable efficient queries. The design strictly adheres to Authorization Independence to facilitate atomic operations and improve debuggability. \n\n**Authorization Independence (Denormalization):**\n*   The `users` collection includes a `role` field, eliminating the need for `get()` calls to determine user roles during security rule evaluation. This ensures atomic operations and simplifies security logic.\n\n**Structural Segregation (Homogeneous Security Posture):**\n*   The structure uses separate collections for different user roles, such as `/users/{userId}` for general users and `/roles_admin/{userId}` to indicate admin roles. This segregation simplifies security rules, as each collection has a distinct security profile. Registration logs are also segregated to maintain security and auditing.\n\n**Access Modeling:**\n*   **Private User Data:** User data is stored under `/users/{userId}`, providing path-based ownership. Login attempts are stored as subcollections `/users/{userId}/loginAttempts` to ensure only the specific user has access. Registration logs are global for audit purposes and only admins can access.\n*   **Global Roles (DBAC):** Admin roles are managed via the existence of documents in the `/roles_admin/{userId}` collection. This existence-based approach provides a simple and efficient way to check for admin privileges.\n* **Product Data:** A global `products` collection is readable by all authenticated users but writable only by admins.\n\n**QAPs (Rules Are Not Filters):**\n*   The segregation of user roles into different collections enables secure `list` operations. For example, listing users in the `/users` collection does not require filtering based on roles, as only user-related data is stored there. Admin role checks are existence-based, ensuring efficient and secure listing of admin roles.\n\n**Invariants:**\n*   Timestamps such as `registrationDate`, `lastLogin`, and `attemptTime` are explicitly stored to maintain data integrity and allow for chronological analysis of user activities. The use of the `successful` field in `LoginAttempt` and `RegistrationLog` provides a clear, explicit state of each attempt."
+    "reasoning": "This Firestore structure is designed to provide a secure and scalable logging and registration system, separating user and admin roles while ensuring high validation and security. It leverages denormalization and structural segregation to optimize security rules and enable efficient queries. The design strictly adheres to Authorization Independence to facilitate atomic operations and improve debuggability. \n\n**Authorization Independence (Denormalization):**\n*   The `users` collection includes a `role` field, eliminating the need for `get()` calls to determine user roles during security rule evaluation. This ensures atomic operations and simplifies security logic.\n\n**Structural Segregation (Homogeneous Security Posture):**\n*   The structure uses separate collections for different user roles, such as `/users/{userId}` for general users and `/roles_admin/{userId}` to indicate admin roles. This segregation simplifies security rules, as each collection has a distinct security profile. Registration logs and transactions are also segregated to maintain security and auditing.\n\n**Access Modeling:**\n*   **Private User Data:** User data is stored under `/users/{userId}`, providing path-based ownership. Login attempts are stored as subcollections `/users/{userId}/loginAttempts` to ensure only the specific user has access. Registration logs are global for audit purposes and only admins can access.\n*   **Global Roles (DBAC):** Admin roles are managed via the existence of documents in the `/roles_admin/{userId}` collection. This existence-based approach provides a simple and efficient way to check for admin privileges.\n* **Product Data:** A global `products` collection is readable by all authenticated users but writable only by admins.\n* **Transaction Data:** Transactions are stored globally in `/transactions`, but security rules ensure a user can only create transactions with their own UID, and admins can read all transactions for auditing.\n\n**QAPs (Rules Are Not Filters):**\n*   The segregation of user roles into different collections enables secure `list` operations. For example, listing users in the `/users` collection does not require filtering based on roles, as only user-related data is stored there. Admin role checks are existence-based, ensuring efficient and secure listing of admin roles.\n\n**Invariants:**\n*   Timestamps such as `registrationDate`, `lastLogin`, and `attemptTime` are explicitly stored to maintain data integrity and allow for chronological analysis of user activities. The use of the `successful` field in `LoginAttempt` and `RegistrationLog` provides a clear, explicit state of each attempt."
   }
 }

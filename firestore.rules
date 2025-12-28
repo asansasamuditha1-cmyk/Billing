@@ -17,6 +17,8 @@
  *   but writable only by administrators.
  * - /transactions/{transactionId}: A global collection of all sales transactions. Users can
  *   create their own transactions, and admins can read all transactions.
+ * - /app_state/{documentId}: A collection for storing global application state, like initial cash in drawer.
+ *   Only writable by administrators.
  *
  * Key Security Decisions:
  * - User Enumeration Disabled for Non-Admins: Listing documents in the top-level `/users` collection is
@@ -161,6 +163,16 @@ service cloud.firestore {
       allow create: if isSignedIn();
       allow update: if false;
       allow delete: if isAdmin();
+    }
+    
+    /**
+     * @description Stores global application state variables.
+     * @path /app_state/{stateId}
+     * @allow (get, list, write) Only administrators can read or write application state.
+     * @principle Protects critical application settings from being modified by non-admin users.
+     */
+    match /app_state/{stateId} {
+        allow read, write: if isAdmin();
     }
   }
 }

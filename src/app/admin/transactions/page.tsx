@@ -1,15 +1,15 @@
 'use client';
 import Header from '@/components/header';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, setDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Receipt, ArrowLeft, Banknote, CreditCard, Smartphone, Landmark, AlertTriangle } from 'lucide-react';
+import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Receipt, ArrowLeft, Banknote, CreditCard, Smartphone, Landmark, AlertTriangle, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase';
-import { collection, doc, getDoc, query, orderBy } from 'firebase/firestore';
+import { collection, doc, getDoc, query, orderBy, serverTimestamp } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
@@ -18,6 +18,8 @@ import { Separator } from '@/components/ui/separator';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import { useToast } from '@/hooks/use-toast';
+
 
 interface TransactionItem {
   id: string;
@@ -37,21 +39,35 @@ interface Transaction {
   changeDue?: number;
 }
 
+interface AppState {
+    initialCashInDrawer: number;
+}
+
 export default function TransactionAnalysisPage() {
   const { user, isUserLoading } = useUser();
   const router = useRouter();
   const auth = useAuth();
   const firestore = useFirestore();
+  const { toast } = useToast();
+
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
-  const [initialCashInDrawer, setInitialCashInDrawer] = useState<number | null>(null);
   const [actualCashInDrawer, setActualCashInDrawer] = useState<number | null>(null);
+  const [initialCashInput, setInitialCashInput] = useState<number>(0);
+  const [isSaving, setIsSaving] = useState(false);
+
 
   const transactionsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, 'transactions'), orderBy('createdAt', 'desc'));
   }, [firestore]);
+  
+  const appStateQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return doc(firestore, 'app_state', 'cashDrawer');
+  }, [firestore]);
 
   const { data: transactions, isLoading: transactionsLoading } = useCollection<Transaction>(transactionsQuery);
+  const { data: appState, isLoading: appStateLoading } = useDoc<AppState>(appStateQuery);
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -70,6 +86,12 @@ export default function TransactionAnalysisPage() {
       checkAdmin();
     }
   }, [user, isUserLoading, router, firestore, auth]);
+  
+  useEffect(() => {
+      if (appState) {
+          setInitialCashInput(appState.initialCashInDrawer || 0);
+      }
+  }, [appState]);
 
   const handleLogout = async () => {
     if (auth) {
@@ -77,6 +99,18 @@ export default function TransactionAnalysisPage() {
       router.push('/admin/login');
     }
   };
+  
+  const handleSaveInitialCash = () => {
+      if (!firestore) return;
+      setIsSaving(true);
+      const appStateRef = doc(firestore, 'app_state', 'cashDrawer');
+      setDocumentNonBlocking(appStateRef, { initialCashInDrawer: initialCashInput }, { merge: true });
+      toast({
+          title: "Saved!",
+          description: "Initial cash in drawer has been updated."
+      });
+      setIsSaving(false);
+  }
 
   const analysis = useMemo(() => {
     if (!transactions) return null;
@@ -92,7 +126,8 @@ export default function TransactionAnalysisPage() {
     const cashTransactions = transactions.filter(tx => tx.paymentMethod.toLowerCase() === 'cash');
     const totalCashSales = cashTransactions.reduce((sum, tx) => sum + tx.total, 0);
     
-    const expectedCashInDrawer = (initialCashInDrawer || 0) + totalCashSales;
+    const initialCash = appState?.initialCashInDrawer || 0;
+    const expectedCashInDrawer = initialCash + totalCashSales;
 
 
     return {
@@ -102,7 +137,7 @@ export default function TransactionAnalysisPage() {
         totalCashSales,
         expectedCashInDrawer
     }
-  }, [transactions, initialCashInDrawer]);
+  }, [transactions, appState]);
   
   const cashDifference = useMemo(() => {
     if (actualCashInDrawer === null || !analysis) return null;
@@ -110,7 +145,7 @@ export default function TransactionAnalysisPage() {
   }, [actualCashInDrawer, analysis]);
 
 
-  if (isUserLoading || !user) {
+  if (isUserLoading || !user || appStateLoading) {
     return <div className="flex h-screen items-center justify-center"><div>Loading...</div></div>;
   }
   
@@ -262,13 +297,20 @@ export default function TransactionAnalysisPage() {
                 <CardContent className="space-y-6">
                     <div className="space-y-2">
                       <Label htmlFor="initial-cash">Initial Cash in Drawer (Start of Day)</Label>
-                      <Input
-                        id="initial-cash"
-                        type="number"
-                        placeholder="Enter starting cash amount"
-                        value={initialCashInDrawer ?? ''}
-                        onChange={(e) => setInitialCashInDrawer(e.target.value ? parseFloat(e.target.value) : null)}
-                      />
+                      <div className="flex gap-2">
+                        <Input
+                            id="initial-cash"
+                            type="number"
+                            placeholder="Enter starting cash amount"
+                            value={initialCashInput}
+                            onChange={(e) => setInitialCashInput(e.target.value ? parseFloat(e.target.value) : 0)}
+                            disabled={isSaving}
+                        />
+                        <Button onClick={handleSaveInitialCash} disabled={isSaving}>
+                            <Save className="mr-2 h-4 w-4" />
+                            {isSaving ? "Saving..." : "Save"}
+                        </Button>
+                      </div>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="rounded-lg border p-4">
