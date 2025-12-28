@@ -1,11 +1,11 @@
 'use client';
 import Header from '@/components/header';
-import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, setDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, setDocumentNonBlocking, addDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Receipt, ArrowLeft, Banknote, CreditCard, Smartphone, Landmark, AlertTriangle, Save, FileWarning } from 'lucide-react';
+import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Receipt, ArrowLeft, Banknote, CreditCard, Smartphone, Landmark, AlertTriangle, Save, FileWarning, Download, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase';
@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Textarea } from '@/components/ui/textarea';
 
 
@@ -53,12 +54,15 @@ export default function TransactionAnalysisPage() {
   const { toast } = useToast();
 
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+  const [transactionToDelete, setTransactionToDelete] = useState<Transaction | null>(null);
   const [actualCashInDrawer, setActualCashInDrawer] = useState<number | null>(null);
   const [initialCashInput, setInitialCashInput] = useState<number>(0);
   const [isSaving, setIsSaving] = useState(false);
   const [isReportDialogOpen, setReportDialogOpen] = useState(false);
   const [discrepancyNotes, setDiscrepancyNotes] = useState('');
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const transactionsTableRef = useRef<HTMLDivElement>(null);
+
 
   const transactionsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
@@ -115,6 +119,41 @@ export default function TransactionAnalysisPage() {
       });
       setIsSaving(false);
   }
+  
+  const handleDeleteTransaction = () => {
+    if (!transactionToDelete || !firestore) return;
+
+    const transactionRef = doc(firestore, 'transactions', transactionToDelete.id);
+    deleteDocumentNonBlocking(transactionRef);
+
+    toast({
+        title: "Transaction Deleted",
+        description: `The transaction has been removed.`,
+        variant: "destructive",
+    });
+
+    setTransactionToDelete(null);
+  };
+  
+  const handleDownloadPdf = async () => {
+    const element = transactionsTableRef.current;
+    if (!element) return;
+    
+    toast({ title: "Generating PDF...", description: "Please wait a moment." });
+
+    const html2pdf = (await import('html2pdf.js')).default;
+    
+    const options = {
+      margin:       0.5,
+      filename:     `transactions-report-${new Date().toISOString().split('T')[0]}.pdf`,
+      image:        { type: 'jpeg', quality: 0.98 },
+      html2canvas:  { scale: 2, useCORS: true },
+      jsPDF:        { unit: 'in', format: 'letter', orientation: 'landscape' }
+    };
+
+    html2pdf().from(element).set(options).save();
+  };
+
 
   const analysis = useMemo(() => {
     if (!transactions) return null;
@@ -405,47 +444,59 @@ export default function TransactionAnalysisPage() {
             </Card>
 
             <Card>
-              <CardHeader>
-                <CardTitle>All Transactions</CardTitle>
-                <CardDescription>A list of all transactions recorded in the system.</CardDescription>
+              <CardHeader className="flex-row items-center justify-between">
+                <div>
+                    <CardTitle>All Transactions</CardTitle>
+                    <CardDescription>A list of all transactions recorded in the system.</CardDescription>
+                </div>
+                <Button variant="outline" onClick={handleDownloadPdf}>
+                    <Download className="mr-2 h-4 w-4" />
+                    Download PDF
+                </Button>
               </CardHeader>
               <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className='hidden md:table-cell'>Date</TableHead>
-                      <TableHead>User ID</TableHead>
-                      <TableHead>Items</TableHead>
-                      <TableHead>Payment</TableHead>
-                      <TableHead className="text-right">Total</TableHead>
-                      <TableHead className="text-center">Action</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {transactionsLoading ? (
-                      <TableRow><TableCell colSpan={6} className="text-center">Loading transactions...</TableCell></TableRow>
-                    ) : transactions && transactions.length > 0 ? (
-                      transactions.map(tx => (
-                        <TableRow key={tx.id}>
-                          <TableCell className="font-medium hidden md:table-cell">{tx.createdAt.toDate().toLocaleString()}</TableCell>
-                           <TableCell className="text-xs font-mono hidden sm:table-cell">{tx.userId}</TableCell>
-                          <TableCell>{tx.items.length}</TableCell>
-                          <TableCell>
-                            <Badge variant="secondary">{tx.paymentMethod}</Badge>
-                          </TableCell>
-                          <TableCell className="text-right font-mono">Rs.{tx.total.toFixed(2)}</TableCell>
-                          <TableCell className="text-center">
-                            <Button variant="ghost" size="sm" onClick={() => setSelectedTransaction(tx)}>
-                                <Receipt className="mr-2 h-4 w-4"/> View
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    ) : (
-                      <TableRow><TableCell colSpan={6} className="text-center">No transactions found.</TableCell></TableRow>
-                    )}
-                  </TableBody>
-                </Table>
+                <div ref={transactionsTableRef}>
+                  <h1 className="text-2xl font-bold text-center mb-4 hidden print:block">Transactions Report</h1>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className='hidden md:table-cell'>Date</TableHead>
+                        <TableHead>User ID</TableHead>
+                        <TableHead>Items</TableHead>
+                        <TableHead>Payment</TableHead>
+                        <TableHead className="text-right">Total</TableHead>
+                        <TableHead className="text-center no-print">Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {transactionsLoading ? (
+                        <TableRow><TableCell colSpan={6} className="text-center">Loading transactions...</TableCell></TableRow>
+                      ) : transactions && transactions.length > 0 ? (
+                        transactions.map(tx => (
+                          <TableRow key={tx.id}>
+                            <TableCell className="font-medium hidden md:table-cell">{tx.createdAt.toDate().toLocaleString()}</TableCell>
+                             <TableCell className="text-xs font-mono hidden sm:table-cell">{tx.userId}</TableCell>
+                            <TableCell>{tx.items.length}</TableCell>
+                            <TableCell>
+                              <Badge variant="secondary">{tx.paymentMethod}</Badge>
+                            </TableCell>
+                            <TableCell className="text-right font-mono">Rs.{tx.total.toFixed(2)}</TableCell>
+                            <TableCell className="text-center space-x-1 no-print">
+                              <Button variant="ghost" size="icon" onClick={() => setSelectedTransaction(tx)}>
+                                  <Receipt className="h-4 w-4"/>
+                              </Button>
+                              <Button variant="ghost" size="icon" className="text-destructive/70 hover:text-destructive" onClick={() => setTransactionToDelete(tx)}>
+                                  <Trash2 className="h-4 w-4"/>
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      ) : (
+                        <TableRow><TableCell colSpan={6} className="text-center">No transactions found.</TableCell></TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -495,6 +546,23 @@ export default function TransactionAnalysisPage() {
             </DialogFooter>
         </DialogContent>
     </Dialog>
+    
+    <AlertDialog open={!!transactionToDelete} onOpenChange={(isOpen) => !isOpen && setTransactionToDelete(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This action cannot be undone. This will permanently delete this transaction record.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => setTransactionToDelete(null)}>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={handleDeleteTransaction} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     </>
   );
 }

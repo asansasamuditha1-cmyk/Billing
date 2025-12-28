@@ -140,13 +140,15 @@ service cloud.firestore {
      * @allow (create) A signed-in user creating a transaction record for themselves.
      * @allow (list) A user can list their own transactions. An admin can list all transactions.
      * @allow (get) A user can get their own transaction. An admin can get any transaction.
-     * @deny (update, delete) Transactions are immutable once created.
+     * @allow (delete) An admin can delete a transaction.
+     * @deny (update) Transactions are immutable once created.
      */
      match /transactions/{transactionId} {
         allow get: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
         allow list: if isAdmin() || (isSignedIn() && request.query.where.size() > 0 && request.query.where[0][0] == 'userId' && request.query.where[0][2] == request.auth.uid);
         allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-        allow update, delete: if false;
+        allow delete: if isAdmin();
+        allow update: if false;
      }
 
     /**
