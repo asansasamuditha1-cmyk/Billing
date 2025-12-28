@@ -1,3 +1,4 @@
+
 'use client';
 import Header from '@/components/header';
 import { useUser, useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
@@ -30,13 +31,7 @@ export default function UserManagementPage() {
   const firestore = useFirestore();
   const { toast } = useToast();
   const [userToDelete, setUserToDelete] = useState<UserWithTimestamps | null>(null);
-
-  const usersQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return query(collection(firestore, 'users'), orderBy('registrationDate', 'desc'));
-  }, [firestore]);
-
-  const { data: users, isLoading: usersLoading, error: usersError } = useCollection<UserWithTimestamps>(usersQuery);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -47,7 +42,9 @@ export default function UserManagementPage() {
       const checkAdmin = async () => {
         const adminDocRef = doc(firestore, 'roles_admin', user.uid);
         const adminDoc = await getDoc(adminDocRef);
-        if (!adminDoc.exists()) {
+        if (adminDoc.exists()) {
+          setIsAdmin(true);
+        } else {
           if (auth) await signOut(auth);
           router.push('/login');
         }
@@ -55,6 +52,15 @@ export default function UserManagementPage() {
       checkAdmin();
     }
   }, [user, isUserLoading, router, firestore, auth]);
+
+  const usersQuery = useMemoFirebase(() => {
+    // Only run the query if the user is confirmed to be an admin
+    if (!firestore || !isAdmin) return null;
+    return query(collection(firestore, 'users'), orderBy('registrationDate', 'desc'));
+  }, [firestore, isAdmin]);
+
+  const { data: users, isLoading: usersLoading, error: usersError } = useCollection<UserWithTimestamps>(usersQuery);
+
 
   const handleLogout = async () => {
     if (auth) {
@@ -64,7 +70,7 @@ export default function UserManagementPage() {
   };
   
   const handleDeleteUser = async () => {
-    if (!userToDelete || !firestore || !users) return;
+    if (!userToDelete || !firestore) return;
     
     // Prevent admin from deleting themselves
     if (userToDelete.id === user?.uid) {
@@ -107,10 +113,10 @@ export default function UserManagementPage() {
   };
 
 
-  if (isUserLoading || !user) {
+  if (isUserLoading || !user || !isAdmin) {
     return (
       <div className="flex h-screen items-center justify-center">
-        <div>Loading...</div>
+        <div>Loading & Verifying Access...</div>
       </div>
     );
   }
