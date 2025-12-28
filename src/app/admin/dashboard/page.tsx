@@ -1,6 +1,6 @@
 'use client';
 import Header from '@/components/header';
-import { useUser, useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -8,7 +8,7 @@ import * as z from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Barcode, Users, FileText, LogOut, LayoutDashboard, AlertCircle, CheckCircle2, PackagePlus, Trash2, Package, LineChart, FileWarning } from 'lucide-react';
+import { Barcode, Users, FileText, LogOut, LayoutDashboard, AlertCircle, CheckCircle2, PackagePlus, Trash2, Package, LineChart, FileWarning, Edit } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import type { Product } from '@/lib/products';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
 import { cn } from '@/lib/utils';
@@ -32,7 +33,12 @@ const productSchema = z.object({
   barcode: z.string().min(5, { message: "Barcode must be at least 5 characters." }),
 });
 
+const updateStockSchema = z.object({
+  stock: z.coerce.number().int().min(0, { message: "Stock can't be negative." }),
+});
+
 type ProductFormValues = z.infer<typeof productSchema>;
+type UpdateStockFormValues = z.infer<typeof updateStockSchema>;
 
 interface RegistrationLog {
   id: string;
@@ -61,10 +67,14 @@ export default function AdminDashboardPage() {
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [logToDelete, setLogToDelete] = useState<RegistrationLog | null>(null);
   const [cashLogToDelete, setCashLogToDelete] = useState<CashDrawerLog | null>(null);
-
+  const [productToEdit, setProductToEdit] = useState<Product | null>(null);
 
   const { register, handleSubmit, reset, formState: { errors } } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
+  });
+  
+  const { register: registerStock, handleSubmit: handleSubmitStock, reset: resetStock, formState: { errors: stockErrors } } = useForm<UpdateStockFormValues>({
+    resolver: zodResolver(updateStockSchema),
   });
 
   const usersQuery = useMemoFirebase(() => {
@@ -114,6 +124,13 @@ export default function AdminDashboardPage() {
       checkAdmin();
     }
   }, [user, isUserLoading, router, firestore, auth]);
+  
+  useEffect(() => {
+    if (productToEdit) {
+      resetStock({ stock: productToEdit.stock });
+    }
+  }, [productToEdit, resetStock]);
+
 
   const handleLogout = async () => {
     if(auth) {
@@ -166,6 +183,19 @@ export default function AdminDashboardPage() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+  
+  const onUpdateStockSubmit = (data: UpdateStockFormValues) => {
+    if (!productToEdit || !firestore) return;
+
+    const productRef = doc(firestore, 'products', productToEdit.id);
+    updateDocumentNonBlocking(productRef, { stock: data.stock });
+
+    toast({
+      title: "Stock Updated",
+      description: `Stock for ${productToEdit.name} has been set to ${data.stock}.`,
+    });
+    setProductToEdit(null);
   };
 
   const handleDeleteProduct = () => {
@@ -403,7 +433,10 @@ export default function AdminDashboardPage() {
                           <TableCell>{product.barcode}</TableCell>
                           <TableCell className="text-right">Rs.{product.price.toFixed(2)}</TableCell>
                           <TableCell className="text-right">{product.stock}</TableCell>
-                          <TableCell className="text-center">
+                          <TableCell className="text-center space-x-2">
+                             <Button variant="ghost" size="icon" className="text-blue-500/70 hover:text-blue-500" onClick={() => setProductToEdit(product)}>
+                              <Edit className="h-4 w-4" />
+                            </Button>
                             <Button variant="ghost" size="icon" className="text-destructive/70 hover:text-destructive" onClick={() => setProductToDelete(product)}>
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -518,6 +551,28 @@ export default function AdminDashboardPage() {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    <Dialog open={!!productToEdit} onOpenChange={(isOpen) => !isOpen && setProductToEdit(null)}>
+      <DialogContent>
+        <form onSubmit={handleSubmitStock(onUpdateStockSubmit)}>
+          <DialogHeader>
+            <DialogTitle>Update Stock for {productToEdit?.name}</DialogTitle>
+            <DialogDescription>
+              Set the new stock quantity for this product. This will overwrite the current value.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <Label htmlFor="edit-stock">Stock Quantity</Label>
+            <Input id="edit-stock" type="number" {...registerStock('stock')} className="mt-2" />
+            {stockErrors.stock && <p className="text-sm text-destructive mt-1">{stockErrors.stock.message}</p>}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setProductToEdit(null)}>Cancel</Button>
+            <Button type="submit">Save Changes</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
     </>
   );
 }
