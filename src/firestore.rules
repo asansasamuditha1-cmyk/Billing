@@ -38,8 +38,8 @@ service cloud.firestore {
       // A user can create their own document if the data is valid.
       allow create: if isCreatingOwnUserDoc(userId) || isCreatingOwnAdminDoc(userId);
       
-      // A user can update their own document. Admins can update any.
-      allow update: if isOwner(userId) || isAdmin();
+      // A user can update their own document. This is the critical fix.
+      allow update: if isOwner(userId);
       
       // Only admins can delete user documents.
       allow delete: if isAdmin();
