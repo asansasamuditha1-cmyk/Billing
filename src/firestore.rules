@@ -19,13 +19,13 @@ service cloud.firestore {
 
     /**
      * Users can read their own profile. Admins can read any profile.
-     * Users can create their own profile.
+     * Users can create their own profile during registration.
      * Users can update their own profile. Admins can update any.
      * Only admins can delete user profiles.
      */
     match /users/{userId} {
       allow get, list: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId);
+      allow create: if isSignedIn() && request.auth.uid == userId;
       allow update: if isOwner(userId) || isAdmin();
       allow delete: if isAdmin();
     }
