@@ -93,13 +93,18 @@ export default function TransactionAnalysisPage() {
         if (adminDoc.exists()) {
           setIsAdmin(true);
         } else {
+           toast({
+            title: 'Access Denied',
+            description: 'You do not have administrative privileges.',
+            variant: 'destructive',
+          });
           if (auth) await signOut(auth);
           router.push('/login');
         }
       };
       checkAdmin();
     }
-  }, [user, isUserLoading, router, firestore, auth]);
+  }, [user, isUserLoading, router, firestore, auth, toast]);
   
   useEffect(() => {
       if (appState) {

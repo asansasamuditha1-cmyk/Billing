@@ -122,6 +122,11 @@ export default function AdminDashboardPage() {
         if (adminDoc.exists()) {
           setIsAdmin(true);
         } else {
+          toast({
+            title: 'Access Denied',
+            description: 'You do not have administrative privileges.',
+            variant: 'destructive',
+          });
           if (auth) {
             await signOut(auth);
           }
@@ -130,7 +135,7 @@ export default function AdminDashboardPage() {
       };
       checkAdmin();
     }
-  }, [user, isUserLoading, router, firestore, auth]);
+  }, [user, isUserLoading, router, firestore, auth, toast]);
   
   useEffect(() => {
     if (productToEdit) {
@@ -309,7 +314,7 @@ export default function AdminDashboardPage() {
                     <Users className="h-4 w-4 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold">{totalUsers}</div>
+                    <div className="text-2xl font-bold">{usersLoading ? '...' : totalUsers}</div>
                      <p className="text-xs text-muted-foreground">
                       {usersError ? 'Error loading users' : 'Total registered users'}
                     </p>

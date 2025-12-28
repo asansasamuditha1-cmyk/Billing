@@ -46,13 +46,18 @@ export default function UserManagementPage() {
         if (adminDoc.exists()) {
           setIsAdmin(true);
         } else {
+           toast({
+            title: 'Access Denied',
+            description: 'You do not have administrative privileges.',
+            variant: 'destructive',
+          });
           if (auth) await signOut(auth);
           router.push('/login');
         }
       };
       checkAdmin();
     }
-  }, [user, isUserLoading, router, firestore, auth]);
+  }, [user, isUserLoading, router, firestore, auth, toast]);
 
   const usersQuery = useMemoFirebase(() => {
     if (!firestore || !isAdmin) return null;
@@ -84,11 +89,11 @@ export default function UserManagementPage() {
 
     try {
         const userDocRef = doc(firestore, 'users', userToDelete.id);
-        await deleteDocumentNonBlocking(userDocRef);
+        deleteDocumentNonBlocking(userDocRef);
 
         if (userToDelete.role === 'admin') {
             const adminRoleRef = doc(firestore, 'roles_admin', userToDelete.id);
-            await deleteDocumentNonBlocking(adminRoleRef);
+            deleteDocumentNonBlocking(adminRoleRef);
         }
         
         toast({
@@ -187,7 +192,7 @@ export default function UserManagementPage() {
                           <TableCell className="font-medium">{u.username}</TableCell>
                           <TableCell>{u.email}</TableCell>
                           <TableCell>
-                            <Badge variant={u.role === 'admin' ? 'default' : 'secondary'}>{u.role}</Badge>
+                            <Badge variant={u.role === 'admin' ? 'default' : 'secondary'}>{u.role || 'user'}</Badge>
                           </TableCell>
                            <TableCell>{u.lastLogin ? u.lastLogin.toDate().toLocaleString() : 'Never'}</TableCell>
                           <TableCell>{u.registrationDate ? u.registrationDate.toDate().toLocaleString() : 'N/A'}</TableCell>

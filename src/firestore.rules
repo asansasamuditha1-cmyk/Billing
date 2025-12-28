@@ -19,13 +19,13 @@ service cloud.firestore {
 
     /**
      * Users can read their own profile, admins can read any.
-     * Users can update their own profile.
+     * Users can update their own profile. Admins can update any.
      */
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
       allow create: if isOwner(userId);
-      allow update: if isOwner(userId);
+      allow update: if isOwner(userId) || isAdmin();
       allow delete: if isAdmin();
     }
 
@@ -89,4 +89,5 @@ service cloud.firestore {
     }
   }
 }
+
     
