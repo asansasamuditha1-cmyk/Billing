@@ -26,7 +26,6 @@ type Transaction = {
   items: CartItem[];
   subtotal: number;
   discountAmount: number;
-  taxAmount: number;
   total: number;
   paymentMethod: string;
   date: string;
@@ -169,9 +168,7 @@ export default function BillingSystem() {
 
   const taxableAmount = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
 
-  const taxAmount = useMemo(() => taxableAmount * TAX_RATE, [taxableAmount]);
-
-  const total = useMemo(() => taxableAmount + taxAmount, [taxableAmount, taxAmount]);
+  const total = useMemo(() => taxableAmount, [taxableAmount]);
 
   const handleApplyDiscount = () => {
     const value = parseFloat(discountInput);
@@ -204,7 +201,6 @@ export default function BillingSystem() {
       items: cart,
       subtotal,
       discountAmount,
-      taxAmount,
       total,
       paymentMethod: method,
       date: new Date().toLocaleString(),
@@ -271,7 +267,6 @@ export default function BillingSystem() {
               <div className="space-y-1 text-sm">
                 <div className="flex justify-between"><span>Subtotal</span><span>Rs.{lastTransaction.subtotal.toFixed(2)}</span></div>
                 {lastTransaction.discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount</span><span>-Rs.{lastTransaction.discountAmount.toFixed(2)}</span></div>}
-                {lastTransaction.taxAmount > 0 && <div className="flex justify-between"><span>Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span>Rs.{lastTransaction.taxAmount.toFixed(2)}</span></div>}
               </div>
               <Separator className="my-2" />
               <div className="flex justify-between font-bold text-lg"><span>Total</span><span>Rs.{lastTransaction.total.toFixed(2)}</span></div>
@@ -360,14 +355,23 @@ export default function BillingSystem() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="quantity-input">Quantity</Label>
-                <Input
-                  id="quantity-input"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={manualQuantity}
-                  onChange={e => setManualQuantity(parseFloat(e.target.value) || 0)}
-                />
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setManualQuantity(q => Math.max(0, q - 1))}>
+                    <MinusCircle className="w-4 h-4" />
+                  </Button>
+                  <Input
+                    id="quantity-input"
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={manualQuantity}
+                    onChange={e => setManualQuantity(parseFloat(e.target.value) || 0)}
+                    className="text-center"
+                  />
+                  <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setManualQuantity(q => q + 1)}>
+                    <PlusCircle className="w-4 h-4" />
+                  </Button>
+                </div>
               </div>
               <Button className="w-full" onClick={handleAddProductManually} disabled={productsLoading}>Add to Cart</Button>
             </CardContent>
@@ -406,7 +410,6 @@ export default function BillingSystem() {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between"><span>Subtotal</span><span className="font-medium">Rs.{subtotal.toFixed(2)}</span></div>
                 {discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount ({appliedDiscount.value}%)</span><span className="font-medium">-Rs.{discountAmount.toFixed(2)}</span></div>}
-                {taxAmount > 0 && <div className="flex justify-between"><span>Sales Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span className="font-medium">Rs.{taxAmount.toFixed(2)}</span></div>}
               </div>
               <Separator />
               <div className="flex justify-between text-xl font-bold"><span>Total</span><span>Rs.{total.toFixed(2)}</span></div>
