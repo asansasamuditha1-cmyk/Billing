@@ -117,20 +117,31 @@ export default function AdminDashboardPage() {
     }
     if (user && firestore) {
       const checkAdmin = async () => {
-        const adminDocRef = doc(firestore, 'roles_admin', user.uid);
-        const adminDoc = await getDoc(adminDocRef);
-        if (adminDoc.exists()) {
-          setIsAdmin(true);
-        } else {
-          toast({
-            title: 'Access Denied',
-            description: 'You do not have administrative privileges.',
-            variant: 'destructive',
-          });
-          if (auth) {
-            await signOut(auth);
+        try {
+          const adminDocRef = doc(firestore, 'roles_admin', user.uid);
+          const adminDoc = await getDoc(adminDocRef);
+          if (adminDoc.exists()) {
+            setIsAdmin(true);
+          } else {
+            toast({
+              title: 'Access Denied',
+              description: 'You do not have administrative privileges.',
+              variant: 'destructive',
+            });
+            if (auth) {
+              await signOut(auth);
+            }
+            router.push('/login');
           }
-          router.push('/login');
+        } catch (error) {
+            console.error("Error checking admin status:", error);
+            toast({
+              title: 'Error',
+              description: 'Could not verify admin status.',
+              variant: 'destructive',
+            });
+            if (auth) await signOut(auth);
+            router.push('/login');
         }
       };
       checkAdmin();

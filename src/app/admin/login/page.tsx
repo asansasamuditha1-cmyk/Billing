@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState } from 'react';
@@ -48,6 +49,16 @@ export default function AdminLoginPage() {
 
   const onSubmit = async (data: LoginFormValues) => {
     setIsLoading(true);
+    if (!auth || !firestore) {
+      toast({
+        variant: 'destructive',
+        title: 'Initialization Error',
+        description: 'Firebase services are not available. Please try again later.',
+      });
+      setIsLoading(false);
+      return;
+    }
+
     try {
       const userCredential = await signInWithEmailAndPassword(
         auth,
@@ -60,10 +71,11 @@ export default function AdminLoginPage() {
       const adminDoc = await getDoc(adminDocRef);
 
       if (!adminDoc.exists()) {
+        await auth.signOut(); // Log out the user if they are not an admin
         throw new Error('auth/not-an-admin');
       }
 
-      // Update last login timestamp
+      // Update last login timestamp for the admin
       const userDocRef = doc(firestore, 'users', user.uid);
       setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
 
@@ -72,13 +84,24 @@ export default function AdminLoginPage() {
         description: 'Welcome to the admin dashboard.',
       });
       router.push('/admin/dashboard');
+
     } catch (error: any) {
       console.error('Admin Login Error:', error);
       let description = 'An unexpected error occurred. Please try again.';
-      if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
-        description = 'Invalid email or password. Please check your credentials and try again.';
+      
+      if (error.code) {
+        switch (error.code) {
+          case 'auth/user-not-found':
+          case 'auth/wrong-password':
+          case 'auth/invalid-credential':
+            description = 'Invalid email or password. Please check your credentials and try again.';
+            break;
+          case 'auth/too-many-requests':
+            description = 'Access to this account has been temporarily disabled due to many failed login attempts. You can immediately restore it by resetting your password or you can try again later.';
+            break;
+        }
       } else if (error.message === 'auth/not-an-admin') {
-        description = 'You do not have administrative privileges.';
+         description = 'You do not have administrative privileges.';
       }
       
       toast({

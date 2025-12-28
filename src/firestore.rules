@@ -18,9 +18,10 @@ service cloud.firestore {
     }
 
     /**
-     * Users can read their own profile, admins can read any.
-     * Users can update their own profile. Admins can update any.
-     * User ID cannot be changed on update.
+     * Users can read their own profile. Admins can read any profile.
+     * Users can create their own profile.
+     * Users can update their own profile, but cannot change their ID. Admins can update any.
+     * Only admins can delete user profiles.
      */
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin();
@@ -33,7 +34,7 @@ service cloud.firestore {
     /**
      * Read-only collection for checking admin privileges.
      * Only admins can create or delete roles for other users.
-     * A user can create their own initial admin role.
+     * A user can create their own initial admin role upon registration.
      */
     match /roles_admin/{userId} {
       allow get, list: if isSignedIn();
@@ -49,7 +50,7 @@ service cloud.firestore {
     match /products/{productId} {
       allow get, list: if isSignedIn();
       allow create, delete: if isAdmin();
-      allow update: if isSignedIn();
+      allow update: if isSignedIn(); // Allows stock updates by users during checkout
     }
 
     /**
@@ -81,7 +82,8 @@ service cloud.firestore {
     }
 
     /**
-     * Cash discrepancy logs can be created by any user, but only managed by admins.
+     * Cash discrepancy logs can be created by any authenticated user for their own session,
+     * but can only be read or deleted by admins.
      */
     match /cashDrawerLogs/{logId} {
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
