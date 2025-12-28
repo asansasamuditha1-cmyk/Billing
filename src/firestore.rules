@@ -17,9 +17,8 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
-      // Allow create only if the user is creating their own document.
-      // This is the key fix for registration.
       allow create: if isOwner(userId);
+      // Allow a user to update their own document. This is crucial for operations like updating lastLogin.
       allow update: if isOwner(userId);
       allow delete: if isAdmin();
     }
@@ -27,7 +26,6 @@ service cloud.firestore {
     match /roles_admin/{userId} {
       allow get: if isSignedIn();
       allow list, delete: if isAdmin();
-      // Allow a user to be made an admin during the admin registration flow.
       allow create: if isOwner(userId) || isAdmin();
       allow update: if false; 
     }
