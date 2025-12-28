@@ -269,7 +269,7 @@ export default function AdminDashboardPage() {
       setCashLogToDelete(null);
   }
 
-  if (isUserLoading || isVerifying || !isAdmin) {
+  if (isUserLoading || isVerifying) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div>Loading & Verifying Access...</div>

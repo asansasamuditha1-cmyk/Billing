@@ -1,7 +1,7 @@
 'use client';
 import { useUser, useFirestore } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 
 import Header from '@/components/header';
@@ -11,6 +11,8 @@ export default function Home() {
   const { user, isUserLoading } = useUser();
   const router = useRouter();
   const firestore = useFirestore();
+  const [isVerifying, setIsVerifying] = useState(true);
+  const [isAllowedToView, setIsAllowedToView] = useState(false);
 
   useEffect(() => {
     if (isUserLoading) {
@@ -25,12 +27,19 @@ export default function Home() {
       getDoc(adminDocRef).then(adminDoc => {
         if (adminDoc.exists()) {
           router.push('/admin/dashboard');
+        } else {
+          setIsAllowedToView(true);
         }
+        setIsVerifying(false);
+      }).catch(() => {
+        // If there's an error (e.g. permissions), assume not admin
+        setIsAllowedToView(true);
+        setIsVerifying(false);
       });
     }
   }, [user, isUserLoading, router, firestore]);
 
-  if (isUserLoading || !user) {
+  if (isUserLoading || isVerifying || !isAllowedToView) {
     return (
       <div className="flex h-screen items-center justify-center no-print">
         <div>Loading...</div>

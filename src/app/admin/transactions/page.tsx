@@ -278,7 +278,7 @@ export default function TransactionAnalysisPage() {
   };
 
 
-  if (isUserLoading || isVerifying || !isAdmin || appStateLoading) {
+  if (isUserLoading || isVerifying || appStateLoading) {
     return <div className="flex h-screen items-center justify-center"><div>Loading & Verifying Access...</div></div>;
   }
   

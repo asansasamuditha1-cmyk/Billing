@@ -33,11 +33,11 @@ service cloud.firestore {
     /**
      * Admin roles collection:
      * The existence of a document in this collection grants admin privileges.
-     * - READ/WRITE: Only other admins can manage this collection. A user can also create
-     *             their own document here during admin registration.
+     * - READ/WRITE: Any authenticated user can check for the existence of an admin doc, but only admins can list or delete roles.
      */
     match /roles_admin/{userId} {
-      allow get, list: if isSignedIn();
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
       allow create: if isOwner(userId) || isAdmin();
       allow delete: if isAdmin();
       allow update: if false; // Roles are either present or not, no updates needed.
@@ -45,12 +45,12 @@ service cloud.firestore {
     
     /**
      * Products are readable by any signed-in user.
-     * Only admins can create, update, or delete products.
-     * Regular users can only update the stock count during a transaction.
+     * Only admins can create, update, or delete products, with the exception of stock updates.
      */
     match /products/{productId} {
       allow get, list: if isSignedIn();
       allow create, delete: if isAdmin();
+      // Allow stock updates by any signed-in user, and full updates by admins.
       allow update: if isAdmin() || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock']));
     }
 
@@ -62,7 +62,7 @@ service cloud.firestore {
      */
      match /transactions/{transactionId} {
         allow get: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
-        allow list: if isAdmin() || (isSignedIn() && request.query.where[0] == 'userId' && request.query.where[2] == request.auth.uid);
+        allow list: if isAdmin();
         allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
         allow delete: if isAdmin();
         allow update: if false; // Transactions should be immutable
