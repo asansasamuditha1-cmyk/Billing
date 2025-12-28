@@ -218,6 +218,43 @@
           "description": "The starting cash amount in the drawer for the day."
         }
       }
+    },
+    "CashDrawerLog": {
+      "title": "CashDrawerLog",
+      "type": "object",
+      "description": "Represents a log entry for a cash drawer discrepancy.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the log entry."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Date and time the discrepancy was reported.",
+          "format": "date-time"
+        },
+        "userId": {
+          "type": "string",
+          "description": "ID of the user who reported the discrepancy."
+        },
+        "expectedAmount": {
+          "type": "number",
+          "description": "The expected cash amount in the drawer."
+        },
+        "actualAmount": {
+          "type": "number",
+          "description": "The actual counted cash amount in the drawer."
+        },
+        "difference": {
+          "type": "number",
+          "description": "The difference between expected and actual amounts."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional notes from the user about the discrepancy."
+        }
+      },
+      "required": ["id", "timestamp", "userId", "expectedAmount", "actualAmount", "difference"]
     }
   },
   "auth": {
@@ -340,6 +377,22 @@
             {
               "name": "stateId",
               "description": "The unique identifier for the state document (e.g., 'cashDrawer')."
+            }
+          ]
+        }
+      },
+       {
+        "path": "/cashDrawerLogs/{logId}",
+        "definition": {
+          "entityName": "CashDrawerLog",
+          "schema": {
+            "$ref": "#/backend/entities/CashDrawerLog"
+          },
+          "description": "Logs cash drawer discrepancies. Writable by any user, but only readable/deletable by admins.",
+          "params": [
+            {
+              "name": "logId",
+              "description": "The unique identifier for the cash drawer log entry."
             }
           ]
         }

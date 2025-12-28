@@ -8,7 +8,7 @@ import * as z from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Barcode, Users, FileText, LogOut, LayoutDashboard, AlertCircle, CheckCircle2, PackagePlus, Trash2, Package, LineChart } from 'lucide-react';
+import { Barcode, Users, FileText, LogOut, LayoutDashboard, AlertCircle, CheckCircle2, PackagePlus, Trash2, Package, LineChart, FileWarning } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,6 +22,7 @@ import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import type { Product } from '@/lib/products';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
+import { cn } from '@/lib/utils';
 
 
 const productSchema = z.object({
@@ -35,12 +36,19 @@ type ProductFormValues = z.infer<typeof productSchema>;
 
 interface RegistrationLog {
   id: string;
-  registrationTime: {
-    toDate: () => Date;
-  };
+  registrationTime: { toDate: () => Date };
   successful: boolean;
   userAgent: string;
-  // Add other potential fields from your logs
+}
+
+interface CashDrawerLog {
+  id: string;
+  timestamp: { toDate: () => Date };
+  userEmail: string;
+  expectedAmount: number;
+  actualAmount: number;
+  difference: number;
+  notes: string;
 }
 
 export default function AdminDashboardPage() {
@@ -52,6 +60,8 @@ export default function AdminDashboardPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [logToDelete, setLogToDelete] = useState<RegistrationLog | null>(null);
+  const [cashLogToDelete, setCashLogToDelete] = useState<CashDrawerLog | null>(null);
+
 
   const { register, handleSubmit, reset, formState: { errors } } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
@@ -67,6 +77,11 @@ export default function AdminDashboardPage() {
     return query(collection(firestore, 'registrationLogs'), orderBy('registrationTime', 'desc'), limit(10));
   }, [firestore]);
   
+  const cashDrawerLogsQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, 'cashDrawerLogs'), orderBy('timestamp', 'desc'), limit(10));
+  }, [firestore]);
+
   const productsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, 'products'), orderBy('name'));
@@ -75,6 +90,7 @@ export default function AdminDashboardPage() {
   const { data: users, isLoading: usersLoading, error: usersError } = useCollection<FirebaseUserType>(usersQuery);
   const { data: registrationLogs, isLoading: logsLoading } = useCollection<RegistrationLog>(registrationLogsQuery);
   const { data: products, isLoading: productsLoading } = useCollection<Product>(productsQuery);
+  const { data: cashDrawerLogs, isLoading: cashLogsLoading } = useCollection<CashDrawerLog>(cashDrawerLogsQuery);
   
   const totalUsers = users ? users.length : '...';
 
@@ -113,10 +129,9 @@ export default function AdminDashboardPage() {
     try {
       const productRef = doc(firestore, 'products', data.barcode);
 
-      // Find a relevant placeholder image, or fall back to a truly random one
       const productNameLower = data.name.toLowerCase();
       let randomImage = PlaceHolderImages.find(img => 
-        productNameLower.includes(img.imageHint.split(' ')[0])
+        img.imageHint.split(' ').some(hint => productNameLower.includes(hint))
       );
       
       if (!randomImage) {
@@ -182,6 +197,21 @@ export default function AdminDashboardPage() {
 
     setLogToDelete(null); // Close the dialog
   };
+  
+  const handleDeleteCashLog = () => {
+      if (!cashLogToDelete || !firestore) return;
+
+      const logRef = doc(firestore, 'cashDrawerLogs', cashLogToDelete.id);
+      deleteDocumentNonBlocking(logRef);
+
+      toast({
+        title: "Log Deleted",
+        description: `The cash discrepancy log has been removed.`,
+        variant: "destructive",
+      });
+
+      setCashLogToDelete(null);
+  }
 
   if (isUserLoading || !user) {
     return (
@@ -225,9 +255,6 @@ export default function AdminDashboardPage() {
                 </Button>
                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/')}>
                   <Barcode /> Start Billing
-                </Button>
-                <Button variant="ghost" className="justify-start gap-2">
-                  <FileText /> View Logs
                 </Button>
                 <Button variant="destructive" className="justify-start gap-2 mt-4" onClick={handleLogout}>
                   <LogOut /> Logout
@@ -301,6 +328,54 @@ export default function AdminDashboardPage() {
                 </CardFooter>
               </form>
             </Card>
+            
+            <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2"><FileWarning /> Cash Discrepancy Logs</CardTitle>
+                  <CardDescription>A list of recent cash drawer discrepancies reported by users.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Time</TableHead>
+                        <TableHead>User</TableHead>
+                        <TableHead className="text-right">Expected</TableHead>
+                        <TableHead className="text-right">Actual</TableHead>
+                        <TableHead className="text-right">Difference</TableHead>
+                        <TableHead>Notes</TableHead>
+                        <TableHead className="text-center">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {cashLogsLoading ? (
+                        <TableRow><TableCell colSpan={7} className="text-center">Loading logs...</TableCell></TableRow>
+                      ) : cashDrawerLogs && cashDrawerLogs.length > 0 ? (
+                        cashDrawerLogs.map(log => (
+                          <TableRow key={log.id}>
+                            <TableCell className="text-xs">{log.timestamp.toDate().toLocaleString()}</TableCell>
+                            <TableCell className="text-xs">{log.userEmail}</TableCell>
+                            <TableCell className="text-right font-mono text-xs">Rs.{log.expectedAmount.toFixed(2)}</TableCell>
+                            <TableCell className="text-right font-mono text-xs">Rs.{log.actualAmount.toFixed(2)}</TableCell>
+                            <TableCell className={cn("text-right font-mono text-xs font-bold", log.difference < 0 ? 'text-destructive' : 'text-green-500')}>
+                              {log.difference > 0 ? '+' : ''}Rs.{log.difference.toFixed(2)}
+                            </TableCell>
+                            <TableCell className="text-xs max-w-xs truncate">{log.notes}</TableCell>
+                            <TableCell className="text-center">
+                              <Button variant="ghost" size="icon" className="text-destructive/70 hover:text-destructive" onClick={() => setCashLogToDelete(log)}>
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      ) : (
+                        <TableRow><TableCell colSpan={7} className="text-center">No cash discrepancies logged.</TableCell></TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+            </Card>
+
 
             <Card>
               <CardHeader>
@@ -345,7 +420,7 @@ export default function AdminDashboardPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Recent Registration Logs</CardTitle>
+                <CardTitle><FileText /> Recent Registration Logs</CardTitle>
                 <CardDescription>A list of the 10 most recent user registration attempts.</CardDescription>
               </CardHeader>
               <CardContent>
@@ -421,6 +496,23 @@ export default function AdminDashboardPage() {
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => setLogToDelete(null)}>Cancel</AlertDialogCancel>
           <AlertDialogAction onClick={handleDeleteLog} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    
+    <AlertDialog open={!!cashLogToDelete} onOpenChange={(isOpen) => !isOpen && setCashLogToDelete(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This action cannot be undone. This will permanently delete this cash discrepancy log.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => setCashLogToDelete(null)}>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={handleDeleteCashLog} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
             Delete
           </AlertDialogAction>
         </AlertDialogFooter>

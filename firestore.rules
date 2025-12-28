@@ -19,6 +19,7 @@
  *   create their own transactions, and admins can read all transactions.
  * - /app_state/{documentId}: A collection for storing global application state, like initial cash in drawer.
  *   Only writable by administrators.
+ * - /cashDrawerLogs/{logId}: A collection for discrepancy reports. Writable by any user, readable/deletable by admins.
  *
  * Key Security Decisions:
  * - User Enumeration Disabled for Non-Admins: Listing documents in the top-level `/users` collection is
@@ -173,6 +174,19 @@ service cloud.firestore {
      */
     match /app_state/{stateId} {
         allow read, write: if isAdmin();
+    }
+
+    /**
+     * @description Stores logs for cash drawer discrepancies.
+     * @path /cashDrawerLogs/{logId}
+     * @allow (create) Any signed-in user can report a discrepancy.
+     * @allow (get, list, delete) Only administrators can view or delete these logs.
+     * @principle Allows staff to report issues while securing sensitive financial audit data.
+     */
+    match /cashDrawerLogs/{logId} {
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow read, delete: if isAdmin();
+      allow update: if false;
     }
   }
 }

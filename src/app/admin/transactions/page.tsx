@@ -1,11 +1,11 @@
 'use client';
 import Header from '@/components/header';
-import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, setDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, setDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Receipt, ArrowLeft, Banknote, CreditCard, Smartphone, Landmark, AlertTriangle, Save } from 'lucide-react';
+import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Receipt, ArrowLeft, Banknote, CreditCard, Smartphone, Landmark, AlertTriangle, Save, FileWarning } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase';
@@ -19,6 +19,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 
 
 interface TransactionItem {
@@ -54,7 +56,9 @@ export default function TransactionAnalysisPage() {
   const [actualCashInDrawer, setActualCashInDrawer] = useState<number | null>(null);
   const [initialCashInput, setInitialCashInput] = useState<number>(0);
   const [isSaving, setIsSaving] = useState(false);
-
+  const [isReportDialogOpen, setReportDialogOpen] = useState(false);
+  const [discrepancyNotes, setDiscrepancyNotes] = useState('');
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
 
   const transactionsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
@@ -144,6 +148,33 @@ export default function TransactionAnalysisPage() {
     return actualCashInDrawer - analysis.expectedCashInDrawer;
   }, [actualCashInDrawer, analysis]);
 
+  const handleSubmitDiscrepancyReport = () => {
+    if (!user || !firestore || cashDifference === null || !analysis) return;
+    setIsSubmittingReport(true);
+    
+    const logRef = collection(firestore, 'cashDrawerLogs');
+    const logData = {
+        timestamp: serverTimestamp(),
+        userId: user.uid,
+        userEmail: user.email,
+        expectedAmount: analysis.expectedCashInDrawer,
+        actualAmount: actualCashInDrawer,
+        difference: cashDifference,
+        notes: discrepancyNotes
+    };
+
+    addDocumentNonBlocking(logRef, logData);
+
+    toast({
+        title: "Report Submitted",
+        description: "The cash discrepancy has been logged for admin review."
+    });
+
+    setIsSubmittingReport(false);
+    setReportDialogOpen(false);
+    setDiscrepancyNotes('');
+  };
+
 
   if (isUserLoading || !user || appStateLoading) {
     return <div className="flex h-screen items-center justify-center"><div>Loading...</div></div>;
@@ -205,6 +236,7 @@ export default function TransactionAnalysisPage() {
 
 
   return (
+    <>
     <div className="min-h-screen bg-background text-foreground">
       <Header />
       <main className="container mx-auto px-4 py-8">
@@ -351,13 +383,21 @@ export default function TransactionAnalysisPage() {
                                    {cashDifference === 0 ? "Expected and actual cash match." : "Difference between expected and actual cash."}
                                 </p>
                               </div>
-                              <p className={cn(
-                                "text-2xl font-bold",
-                                cashDifference === 0 ? "text-green-600 dark:text-green-400" :
-                                cashDifference > 0 ? "text-green-600 dark:text-green-400" : "text-destructive"
-                              )}>
-                                 {cashDifference >= 0 ? `+Rs.${cashDifference.toFixed(2)}` : `-Rs.${Math.abs(cashDifference).toFixed(2)}`}
-                              </p>
+                              <div className='flex items-center gap-4'>
+                                <p className={cn(
+                                  "text-2xl font-bold",
+                                  cashDifference === 0 ? "text-green-600 dark:text-green-400" :
+                                  cashDifference > 0 ? "text-green-600 dark:text-green-400" : "text-destructive"
+                                )}>
+                                  {cashDifference >= 0 ? `+Rs.${cashDifference.toFixed(2)}` : `-Rs.${Math.abs(cashDifference).toFixed(2)}`}
+                                </p>
+                                {cashDifference !== 0 && (
+                                    <Button variant="outline" size="sm" onClick={() => setReportDialogOpen(true)}>
+                                        <FileWarning className="mr-2 h-4 w-4" />
+                                        Report
+                                    </Button>
+                                )}
+                              </div>
                           </div>
                         )}
                     </div>
@@ -412,5 +452,49 @@ export default function TransactionAnalysisPage() {
         </div>
       </main>
     </div>
+    
+    <Dialog open={isReportDialogOpen} onOpenChange={setReportDialogOpen}>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>Report Cash Discrepancy</DialogTitle>
+                <DialogDescription>
+                    Provide notes about the discrepancy. This will be logged for admin review.
+                </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+                <div className="grid grid-cols-3 items-center text-sm">
+                    <span className="text-muted-foreground">Expected</span>
+                    <span className="col-span-2 font-mono">Rs.{analysis?.expectedCashInDrawer.toFixed(2)}</span>
+                </div>
+                 <div className="grid grid-cols-3 items-center text-sm">
+                    <span className="text-muted-foreground">Actual</span>
+                    <span className="col-span-2 font-mono">Rs.{actualCashInDrawer?.toFixed(2)}</span>
+                </div>
+                 <div className="grid grid-cols-3 items-center text-sm font-bold">
+                    <span className="text-muted-foreground">Difference</span>
+                    <span className={cn("col-span-2 font-mono", cashDifference && cashDifference < 0 ? 'text-destructive' : 'text-green-500')}>
+                        {cashDifference && cashDifference > 0 ? '+' : ''}Rs.{cashDifference?.toFixed(2)}
+                    </span>
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="notes">Notes</Label>
+                    <Textarea 
+                        id="notes" 
+                        placeholder="e.g., 'Recounted twice, unsure where the difference is from.'"
+                        value={discrepancyNotes}
+                        onChange={(e) => setDiscrepancyNotes(e.target.value)}
+                        disabled={isSubmittingReport}
+                    />
+                </div>
+            </div>
+            <DialogFooter>
+                <Button variant="outline" onClick={() => setReportDialogOpen(false)}>Cancel</Button>
+                <Button onClick={handleSubmitDiscrepancyReport} disabled={isSubmittingReport}>
+                    {isSubmittingReport ? 'Submitting...' : 'Submit Report'}
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+    </>
   );
 }
