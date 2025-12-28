@@ -1,192 +1,161 @@
 /**
- * Core Philosophy: This ruleset enforces a strict security model with a clear separation
- * between standard user data and administrative audit logs. The primary goal is to
- * protect user privacy while providing admins with the necessary tools for auditing
- * and security monitoring.
+ * Core Philosophy: This ruleset establishes a hybrid security model. It enforces a strict
+ * user-ownership model for personal data, where users can only access their own information.
+ * Publicly consumed data, like product listings, is readable by everyone. Data with ambiguous
+ * ownership, such as transactions, is locked down by default to ensure maximum security.
  *
- * Data Structure:
- * - /users/{userId}: Private user profiles. Each user can only access their own document. Admins can list all users.
- * - /users/{userId}/loginAttempts/{loginAttemptId}: A private subcollection logging a user's
- *   login history, accessible only to that user.
- * - /roles_admin/{userId}: A lookup collection where the existence of a document signifies
- *   that the user is an administrator. This is managed server-side.
- * - /registrationLogs/{registrationLogId}: A global collection for auditing all registration
- *   attempts. New logs can be created by any authenticated session (including anonymous),
- *   but they can only be read by administrators.
- * - /products/{productId}: A global collection of products. Readable by all signed-in users,
- *   but writable only by administrators.
- * - /transactions/{transactionId}: A global collection of all sales transactions. Users can
- *   create their own transactions, and admins can read all transactions.
- * - /app_state/{documentId}: A collection for storing global application state, like initial cash in drawer.
- *   Only writable by administrators.
- * - /cashDrawerLogs/{logId}: A collection for discrepancy reports. Writable by any user, readable/deletable by admins.
+ * Data Structure: User data is structurally segregated under the `/users/{userId}` path,
+ * ensuring that all of a user's private content is contained within their own data tree.
+ * Global data like products and discounts are stored in top-level collections.
  *
  * Key Security Decisions:
- * - User Enumeration Disabled for Non-Admins: Listing documents in the top-level `/users` collection is
- *   explicitly forbidden for non-admins to prevent scraping of user data.
- * - Admin Privilege Management: Admin roles are not managed through client-side writes.
- *   The `/roles_admin` collection is read-only from the client to prevent any user from
- *   granting themselves admin privileges (except for initial creation).
- * - Immutable Audit Logs: Both `loginAttempts` and `registrationLogs` are append-only.
- *   Once created, they cannot be updated or deleted by clients, ensuring the integrity
- *   of the audit trail.
- * - Segregated Data for Security: User-private data is kept entirely separate from
- *   admin-only audit logs, which simplifies rules and prevents data leakage.
+ * - User Profile data (`/users/{userId}/profile`) is strictly private to the owner.
+ * - Public Collections (`/products`, `/discounts`) are world-readable, but all write
+ *   operations are disabled until a clear ownership or admin role model is defined in the
+ *   data schema.
+ * - Transactional Data (`/transactions`) is completely locked down. The schema lacks any
+ *   reference to a user, making secure authorization impossible. All access is denied
+ *   by default.
  *
- * Denormalization for Authorization:
- * This ruleset uses an existence-based check against the `/roles_admin/{userId}` collection
- * to determine administrative privileges. The `isAdmin()` helper function performs a `get()`
- * call to this path. This is a secure and performant way to manage global roles without
- * needing to query different collections or rely on potentially mutable role fields
- * on a user document.
+ * Denormalization for Authorization: To ensure fast and secure rules, this ruleset relies
+ * on denormalization. For user-specific data, the user's ID (`userId`) is part of the document
+ * path, which is the most performant way to check for ownership. For collections like
+ * `/products`, an ownership field (e.g., `creatorId`) should be added to each document
+ * to enable secure write controls without needing extra database reads.
+ *
+ * Structural Segregation: The ruleset leverages separate collections for private and public
+ * data. Private user profiles are nested under `/users/{userId}`, while public product
+*  data is in a top-level `/products` collection. This is a secure and performant pattern
+*  for managing access and list queries.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions for reusable logic
+    // -------------------------------------------------------------------------
+    // Helper Functions
+    // -------------------------------------------------------------------------
+
+    /**
+     * Checks if the user is authenticated.
+     */
     function isSignedIn() {
       return request.auth != null;
     }
 
+    /**
+     * Checks if the currently authenticated user's UID matches the provided userId.
+     * This is the primary function for enforcing data ownership.
+     */
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Checks if the document being written to already exists.
-    function isExistingDoc() {
-      return resource != null;
-    }
-    
-    function isCreatingDoc() {
-      return resource == null;
+    /**
+     * Checks if a document exists and if the requester is the owner.
+     * Used for safe update and delete operations.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
     }
 
-    // Checks if the requesting user has an admin role document.
-    function isAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    /**
+     * @description Products are public and can be read by anyone, but cannot be
+     *   modified until a proper ownership model is implemented.
+     * @path /products/{productId}
+     * @allow (get) Any user, signed in or not, can read a specific product.
+     * @deny (create) No user can create a product because there is no 'creatorId'
+     *   field on the Product entity to validate ownership against.
+     * @principle Public read access for global data, with writes disabled for security
+     *   until the data model supports authorization.
+     */
+    match /products/{productId} {
+      allow get: if true;
+      allow list: if true;
+
+      // CRITICAL: Cannot implement owner-only writes. The 'Product' entity is missing an 'ownerId' or 'creatorId' field.
+      allow create: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
+      allow update: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
+      allow delete: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
     }
 
     /**
-     * @description Manages user profile data.
-     * @path /users/{userId}
-     * @allow (create) A new user creating their own profile document: `create /users/user_abc` where auth.uid is 'user_abc'.
-     * @allow (get) An existing user reading or modifying their own profile: `get /users/user_abc` where auth.uid is 'user_abc'.
-     * @allow (list) An admin can list all users.
-     * @allow (update) An existing user can update their own profile.
-     * @deny (list) A non-admin user trying to list all users in the system: `list /users`.
-     * @deny (create, update) A user trying to create or modify another user's profile: `update /users/user_xyz` where auth.uid is 'user_abc'.
-     * @deny (delete) Any user attempting to delete a profile document.
-     * @principle Restricts access to a user's own data tree and prevents user enumeration for non-admins.
+     * @description Transactions are highly sensitive and are fully locked down because
+     *   the data model does not specify who owns a transaction (e.g., a 'userId' or
+     *   'customerId' field is missing).
+     * @path /transactions/{transactionId}
+     * @allow (get) No request is permitted.
+     * @deny (get) Any user attempting to read a transaction will be denied.
+     * @principle Defaults to the most secure posture (deny all) when authorization
+     *   logic cannot be determined from the data model.
      */
-    match /users/{userId} {
-      allow get: if isOwner(userId);
-      allow list: if isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.id == userId && (request.resource.data.role == 'user' || request.resource.data.role == 'admin');
-      allow update: if isOwner(userId) && isExistingDoc() && request.resource.data.id == resource.data.id && request.resource.data.role == resource.data.role;
+    match /transactions/{transactionId} {
+      allow get: if false;
+      allow list: if false;
+      allow create: if false;
+      allow update: if false;
       allow delete: if false;
 
       /**
-       * @description Stores a user's login history. Logs are immutable.
-       * @path /users/{userId}/loginAttempts/{loginAttemptId}
-       * @allow (create) A user creating a new login attempt log for themselves: `create /users/user_abc/loginAttempts/log_123` where auth.uid is 'user_abc'.
-       * @allow (get, list) A user reading their own login history: `get /users/user_abc/loginAttempts/log_123` where auth.uid is 'user_abc'.
-       * @deny (update, delete) A user trying to modify or delete a past login attempt log.
-       * @deny (get, list, create) A user trying to access another user's login history.
-       * @principle Enforces document ownership and ensures audit log immutability.
+       * @description Transaction items are nested under transactions and inherit their
+       *   strict security posture. All access is denied.
+       * @path /transactions/{transactionId}/transaction_items/{transactionItemId}
+       * @allow (get) No request is permitted.
+       * @deny (get) Any user attempting to read a transaction item will be denied.
+       * @principle Subcollection access rules should depend on the parent document's
+       *   security context, which is currently locked down.
        */
-      match /loginAttempts/{loginAttemptId} {
-        allow get: if isOwner(userId);
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      match /transaction_items/{transactionItemId} {
+        allow get: if false;
+        allow list: if false;
+        allow create: if false;
         allow update: if false;
         allow delete: if false;
       }
     }
 
     /**
-     * @description A read-only collection for checking admin privileges. Existence of a doc implies admin role.
-     * @path /roles_admin/{userId}
-     * @allow (get, list) Any signed-in user checking for admin roles (required for the isAdmin() function to work for all users).
-     * @allow (create) A user can create their own admin role document, but only if one doesn't already exist.
-     * @deny (update, delete) All write operations are denied from the client to prevent self-promotion of privileges. Admins must be assigned server-side.
-     * @principle Prevents client-side privilege escalation by making role assignments read-only.
+     * @description Discounts are public and can be read by anyone, but cannot be
+     *   modified until a proper ownership model is implemented.
+     * @path /discounts/{discountId}
+     * @allow (get) Any user, signed in or not, can read a specific discount.
+     * @deny (create) No user can create a discount because there is no 'creatorId'
+     *   field on the Discount entity to validate ownership against.
+     * @principle Public read access for global data, with writes disabled for security
+     *   until the data model supports authorization.
      */
-    match /roles_admin/{userId} {
-      allow get: if isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isOwner(userId) && isCreatingDoc();
-      allow update: if false;
-      allow delete: if false;
-    }
-    
-    /**
-     * @description Stores product information. Writable by admins, readable by all authenticated users.
-     * @path /products/{productId}
-     * @allow (get, list) Any authenticated user can view product information.
-     * @allow (create, update, delete) Only administrators can manage the product catalog.
-     * @principle Separates read and write access based on user role for product management.
-     */
-    match /products/{productId} {
-      allow get: if isSignedIn();
-      allow list: if isSignedIn();
-      allow write: if isAdmin() || (resource != null && isOwner(resource.data.userId)); // Allow updates by owner (for stock)
+    match /discounts/{discountId} {
+      allow get: if true;
+      allow list: if true;
+
+      // CRITICAL: Cannot implement owner-only writes. The 'Discount' entity is missing an 'ownerId' or 'creatorId' field.
+      allow create: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
+      allow update: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
+      allow delete: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
     }
 
     /**
-     * @description Stores all completed sales transactions.
-     * @path /transactions/{transactionId}
-     * @allow (create) A signed-in user creating a transaction record for themselves.
-     * @allow (list) A user can list their own transactions. An admin can list all transactions.
-     * @allow (get) A user can get their own transaction. An admin can get any transaction.
-     * @deny (update, delete) Transactions are immutable once created.
+     * @description A user's profile is private and can only be accessed by the user
+     *   themselves. This rule enforces strict data ownership based on the user's ID
+     *   in the document path.
+     * @path /users/{userId}/profile
+     * @allow (create) An authenticated user with UID 'user123' can create their own
+     *   profile document at '/users/user123/profile'.
+     * @deny (update) A user with UID 'user456' cannot update the profile document
+     *   at '/users/user123/profile'.
+     * @principle Restricts access to a user's own data tree, a core principle of
+     *   multi-tenant application security.
      */
-     match /transactions/{transactionId} {
-        allow get: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
-        allow list: if isAdmin() || (isSignedIn() && request.query.where.size() > 0 && request.query.where[0][0] == 'userId' && request.query.where[0][2] == request.auth.uid);
-        allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-        allow update, delete: if false;
-     }
-
-    /**
-     * @description Global, immutable logs of all user registration attempts.
-     * @path /registrationLogs/{registrationLogId}
-     * @allow (create) Any authenticated session (including anonymous) creating a registration log entry.
-     * @allow (get, list) An administrator reading the registration logs for auditing purposes.
-     * @allow (delete) An administrator can delete registration logs.
-     * @deny (get, list) A non-admin user trying to read any registration logs.
-     * @deny (update) Any user trying to modify registration logs.
-     * @principle Provides a secure, append-only audit trail for registrations, readable only by administrators.
-     */
-    match /registrationLogs/{registrationLogId} {
-      allow get: if isAdmin();
-      allow list: if isAdmin();
-      allow create: if isSignedIn();
-      allow update: if false;
-      allow delete: if isAdmin();
-    }
-    
-    /**
-     * @description Stores global application state variables.
-     * @path /app_state/{stateId}
-     * @allow (get, list, write) Only administrators can read or write application state.
-     * @principle Protects critical application settings from being modified by non-admin users.
-     */
-    match /app_state/{stateId} {
-        allow read, write: if isAdmin();
-    }
-
-    /**
-     * @description Stores logs for cash drawer discrepancies.
-     * @path /cashDrawerLogs/{logId}
-     * @allow (create) Any signed-in user can report a discrepancy.
-     * @allow (get, list, delete) Only administrators can view or delete these logs.
-     * @principle Allows staff to report issues while securing sensitive financial audit data.
-     */
-    match /cashDrawerLogs/{logId} {
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow get, list, delete: if isAdmin();
-      allow update: if false;
+    match /users/{userId}/profile {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingOwner(userId);
     }
   }
 }
