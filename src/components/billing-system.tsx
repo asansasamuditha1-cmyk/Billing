@@ -62,8 +62,15 @@ export default function BillingSystem() {
   const remainingStock = useMemo(() => {
     if (!selectedProductInfo) return null;
     const itemInCart = cart.find(item => item.id === selectedProductInfo.id);
-    return selectedProductInfo.stock - (itemInCart?.quantity || 0);
+    const dbStock = selectedProductInfo.stock; // This is the real-time stock from Firestore
+    const cartQuantity = itemInCart?.quantity || 0;
+    return dbStock - cartQuantity;
   }, [selectedProductInfo, cart]);
+
+  const availableStockForSelection = useMemo(() => {
+    if (!selectedProductInfo) return null;
+    return selectedProductInfo.stock;
+  }, [selectedProductInfo]);
 
 
   const addToCart = (productId: string, quantity: number) => {
@@ -104,7 +111,12 @@ export default function BillingSystem() {
   const handleScanProduct = () => {
     if (!products || products.length === 0) return;
     // In a real scenario, this would come from a barcode scanner
-    const randomProduct = products[Math.floor(Math.random() * products.length)];
+    const availableProducts = products.filter(p => p.stock > 0);
+    if(availableProducts.length === 0) {
+      toast({ title: "All products are out of stock", variant: "destructive" });
+      return;
+    }
+    const randomProduct = availableProducts[Math.floor(Math.random() * availableProducts.length)];
     addToCart(randomProduct.id, 1);
   };
 
@@ -127,7 +139,8 @@ export default function BillingSystem() {
       return;
     }
     addToCart(manualProductId, manualQuantity);
-    setManualProductId(null);
+    // Don't reset selection so user can see stock updates
+    // setManualProductId(null); 
     setManualQuantity(1);
   };
 
@@ -216,16 +229,32 @@ export default function BillingSystem() {
   };
   
   const finalizeTransaction = async (method: string) => {
-    if (!user || !firestore) return;
+    if (!user || !firestore || !products) return;
     
     if(method.toLowerCase() === 'cash' && (cashTendered === null || cashTendered < total)) {
         toast({ title: "Invalid Cash Amount", description: "Cash tendered must be greater than or equal to the total.", variant: "destructive" });
         return;
     }
 
+    // Final stock check before committing transaction
+    for (const item of cart) {
+        const liveProduct = products.find(p => p.id === item.id);
+        if (!liveProduct || item.quantity > liveProduct.stock) {
+            toast({
+                title: "Stock Changed",
+                description: `Someone just bought ${item.name}. Only ${liveProduct?.stock || 0} left. Please adjust the cart.`,
+                variant: "destructive"
+            });
+            setPaymentDialogOpen(false);
+            resetPaymentState();
+            return;
+        }
+    }
+
+
     const transactionData: Transaction = {
       userId: user.uid,
-      items: cart.map(item => ({ id: item.id, name: item.name, price: item.price, quantity: item.quantity })),
+      items: cart.map(item => ({ id: item.id, name: item.name, price: item.price, quantity: item.quantity, barcode: item.barcode, stock: item.stock, imageUrl: item.imageUrl, imageHint: item.imageHint })),
       subtotal,
       discountAmount,
       total,
@@ -244,8 +273,11 @@ export default function BillingSystem() {
     // Update stock for each product
     cart.forEach(item => {
         const productRef = doc(firestore, 'products', item.id);
-        const newStock = item.stock - item.quantity;
-        updateDoc(productRef, { stock: newStock });
+        const productData = products.find(p => p.id === item.id);
+        if (productData) {
+            const newStock = productData.stock - item.quantity;
+            updateDoc(productRef, { stock: newStock });
+        }
     });
 
     setLastTransaction(transactionData);
@@ -265,6 +297,8 @@ export default function BillingSystem() {
     setAppliedDiscount({ type: 'percentage', value: 0 });
     setView('billing');
     setLastTransaction(null);
+    setManualProductId(null);
+    setManualQuantity(1);
   };
   
   const handlePrint = () => {
@@ -403,18 +437,18 @@ export default function BillingSystem() {
                   </SelectTrigger>
                   <SelectContent>
                     {products?.map(product => (
-                      <SelectItem key={product.id} value={product.id}>
-                        {product.name}
+                      <SelectItem key={product.id} value={product.id} disabled={product.stock === 0}>
+                        {product.name} ({product.stock} left)
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               
-              {remainingStock !== null && (
+              {availableStockForSelection !== null && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Package className="h-4 w-4" />
-                    <span>{remainingStock} units available</span>
+                    <span>{availableStockForSelection} units available in total</span>
                 </div>
               )}
 
@@ -437,7 +471,7 @@ export default function BillingSystem() {
                   </Button>
                 </div>
               </div>
-              <Button className="w-full" onClick={handleAddProductManually} disabled={productsLoading}>Add to Cart</Button>
+              <Button className="w-full" onClick={handleAddProductManually} disabled={productsLoading || !manualProductId}>Add to Cart</Button>
             </CardContent>
           </Card>
 
