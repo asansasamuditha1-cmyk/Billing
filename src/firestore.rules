@@ -70,9 +70,9 @@ service cloud.firestore {
     /**
      * @description Manages user profile data.
      * @path /users/{userId}
-     * @allow (create) A new user creating their own profile document: `create /users/user_abc` where auth.uid is 'user_abc'.
-     * @allow (get) An existing user reading or modifying their own profile: `get /users/user_abc` where auth.uid is 'user_abc'.
+     * @allow (get) An existing user reading their own profile: `get /users/user_abc` where auth.uid is 'user_abc'.
      * @allow (list) An admin can list all users.
+     * @allow (create) A new user creating their own profile document.
      * @allow (update) An existing user can update their own profile. The user's ID must not change.
      * @deny (list) A non-admin user trying to list all users in the system: `list /users`.
      * @deny (create, update) A user trying to create or modify another user's profile: `update /users/user_xyz` where auth.uid is 'user_abc'.
@@ -81,8 +81,8 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.id == userId && request.resource.data.role == 'user';
-      allow update: if isOwner(userId) && isExistingDoc() && request.resource.data.id == resource.data.id;
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if (isOwner(userId) || isAdmin()) && isExistingDoc() && request.resource.data.id == resource.data.id;
       allow delete: if isAdmin();
 
       /**
@@ -108,7 +108,6 @@ service cloud.firestore {
      * @path /roles_admin/{userId}
      * @allow (get, list) Any signed-in user checking for admin roles (required for the isAdmin() function to work for all users).
      * @allow (create) A user can create their own admin role document, but only if one doesn't already exist.
-     * @deny (update) All update operations are denied from the client to prevent self-promotion of privileges.
      * @allow (delete) Admins can delete role documents (e.g., when demoting another admin).
      * @principle Prevents client-side privilege escalation by making role assignments read-only.
      */
