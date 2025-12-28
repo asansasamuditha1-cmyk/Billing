@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import {
   Barcode, PlusCircle, MinusCircle, Trash2, X, TicketPercent,
-  Banknote, CreditCard, Smartphone, Printer, RotateCw, ShoppingCart, Info, ShoppingBag, Download
+  Banknote, CreditCard, Smartphone, Printer, RotateCw, ShoppingCart, Info, ShoppingBag, Download, Coins
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -17,21 +17,24 @@ import { type Product } from '@/lib/products';
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
+import { useCollection, useFirestore, useMemoFirebase, useUser, addDocumentNonBlocking } from '@/firebase';
+import { collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 
 export type CartItem = Product & { quantity: number };
 
 type Transaction = {
+  id?: string;
+  userId: string;
   items: CartItem[];
   subtotal: number;
   discountAmount: number;
   total: number;
   paymentMethod: string;
-  date: string;
+  createdAt: any;
 };
 
 export default function BillingSystem() {
+  const { user } = useUser();
   const firestore = useFirestore();
   const productsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'products') : null, [firestore]);
   const { data: products, isLoading: productsLoading } = useCollection<Product>(productsQuery);
@@ -42,6 +45,8 @@ export default function BillingSystem() {
   const [view, setView] = useState<'billing' | 'receipt'>('billing');
   const [lastTransaction, setLastTransaction] = useState<Transaction | null>(null);
   const [isPaymentDialogOpen, setPaymentDialogOpen] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'credit' | 'mobile' | null>(null);
+  const [cashTendered, setCashTendered] = useState<number | null>(null);
   const { toast } = useToast();
   const [randomProductIndex, setRandomProductIndex] = useState(0);
   const [manualProductId, setManualProductId] = useState<string | null>(null);
@@ -95,7 +100,7 @@ export default function BillingSystem() {
         title: "Item Added",
         description: `${quantity} x ${productToAdd.name} has been added to the cart.`,
     });
-};
+  };
 
 
   const handleAddProductManually = () => {
@@ -164,7 +169,7 @@ export default function BillingSystem() {
     return 0; // Fixed amount not implemented in this version
   }, [subtotal, appliedDiscount]);
 
-  const total = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
+  const total = useMemo(() => subtotal - discountAmount, [subtotal, appliedDiscount]);
 
   const handleApplyDiscount = () => {
     const value = parseFloat(discountInput);
@@ -184,27 +189,65 @@ export default function BillingSystem() {
     }
   };
 
-  const processPayment = (method: string) => {
-    if (cart.length === 0) {
-        toast({
-            title: "Empty Cart",
-            description: "Cannot process payment for an empty cart.",
-            variant: "destructive",
-        });
+  const changeDue = useMemo(() => {
+    if (cashTendered === null || cashTendered < total) return 0;
+    return cashTendered - total;
+  }, [cashTendered, total]);
+
+  const processPayment = async (method: 'cash' | 'credit' | 'mobile') => {
+     if (cart.length === 0) {
+        toast({ title: "Empty Cart", variant: "destructive" });
         return;
     }
-    const transaction: Transaction = {
-      items: cart,
+
+    if(method === 'cash'){
+        setPaymentMethod('cash');
+        return; // Don't close dialog, wait for cash tendered input
+    }
+    
+    // For other methods, process immediately
+    await finalizeTransaction(method);
+  };
+  
+  const finalizeTransaction = async (method: string) => {
+    if (!user || !firestore) return;
+    
+    if(method === 'cash' && (cashTendered === null || cashTendered < total)) {
+        toast({ title: "Invalid Cash Amount", description: "Cash tendered must be greater than or equal to the total.", variant: "destructive" });
+        return;
+    }
+
+    const transactionData: Transaction = {
+      userId: user.uid,
+      items: cart.map(item => ({ id: item.id, name: item.name, price: item.price, quantity: item.quantity })),
       subtotal,
       discountAmount,
       total,
       paymentMethod: method,
-      date: new Date().toLocaleString(),
+      createdAt: serverTimestamp(),
     };
-    setLastTransaction(transaction);
+    
+    // Save transaction to Firestore
+    const transactionsRef = collection(firestore, 'transactions');
+    addDocumentNonBlocking(transactionsRef, transactionData);
+
+    // Update stock for each product
+    cart.forEach(item => {
+        const productRef = doc(firestore, 'products', item.id);
+        const newStock = item.stock - item.quantity;
+        updateDoc(productRef, { stock: newStock });
+    });
+
+    setLastTransaction(transactionData);
     setView('receipt');
     setPaymentDialogOpen(false);
+    resetPaymentState();
   };
+
+  const resetPaymentState = () => {
+    setPaymentMethod(null);
+    setCashTendered(null);
+  }
   
   const handleNewSale = () => {
     setCart([]);
@@ -222,7 +265,6 @@ export default function BillingSystem() {
     const element = receiptRef.current;
     if (!element) return;
     
-    // Dynamically import html2pdf
     const html2pdf = (await import('html2pdf.js')).default;
 
     const options = {
@@ -243,7 +285,7 @@ export default function BillingSystem() {
           <Card className="max-w-md mx-auto my-8 printable-receipt">
             <CardHeader>
               <CardTitle className="text-center text-2xl font-bold text-primary">Receipt</CardTitle>
-              <p className="text-center text-sm text-muted-foreground">{lastTransaction.date}</p>
+              <p className="text-center text-sm text-muted-foreground">{new Date().toLocaleString()}</p>
             </CardHeader>
             <CardContent className="px-4">
               <p className="text-center font-semibold mb-4">SwiftPay Checkout</p>
@@ -415,31 +457,84 @@ export default function BillingSystem() {
         </div>
       </div>
 
-      <Dialog open={isPaymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
+      <Dialog open={isPaymentDialogOpen} onOpenChange={(isOpen) => {
+        if (!isOpen) {
+          setPaymentDialogOpen(false);
+          resetPaymentState();
+        } else {
+          setPaymentDialogOpen(true);
+        }
+      }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Process Payment</DialogTitle>
             <DialogDescription>Select a payment method to complete the transaction.</DialogDescription>
           </DialogHeader>
-          <div className="text-center py-4">
-            <p className="text-sm text-muted-foreground">Total Amount Due</p>
-            <p className="text-4xl font-bold">Rs.{total.toFixed(2)}</p>
-          </div>
-          <div className="grid grid-cols-3 gap-4">
-            <Button variant="outline" className="flex-col h-20" onClick={() => processPayment('Cash')}>
-              <Banknote className="h-6 w-6 mb-1" /> Cash
-            </Button>
-            <Button variant="outline" className="flex-col h-20" onClick={() => processPayment('Credit Card')}>
-              <CreditCard className="h-6 w-6 mb-1" /> Credit Card
-            </Button>
-            <Button variant="outline" className="flex-col h-20" onClick={() => processPayment('Mobile')}>
-              <Smartphone className="h-6 w-6 mb-1" /> Mobile
-            </Button>
-          </div>
+
+          {!paymentMethod ? (
+            <>
+              <div className="text-center py-4">
+                <p className="text-sm text-muted-foreground">Total Amount Due</p>
+                <p className="text-4xl font-bold">Rs.{total.toFixed(2)}</p>
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <Button variant="outline" className="flex-col h-20" onClick={() => processPayment('cash')}>
+                  <Banknote className="h-6 w-6 mb-1" /> Cash
+                </Button>
+                <Button variant="outline" className="flex-col h-20" onClick={() => processPayment('credit')}>
+                  <CreditCard className="h-6 w-6 mb-1" /> Credit Card
+                </Button>
+                <Button variant="outline" className="flex-col h-20" onClick={() => processPayment('mobile')}>
+                  <Smartphone className="h-6 w-6 mb-1" /> Mobile
+                </Button>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-4 pt-4">
+              <div className="text-center">
+                  <p className="text-sm text-muted-foreground">Total Due</p>
+                  <p className="text-3xl font-bold">Rs.{total.toFixed(2)}</p>
+              </div>
+              <div className="space-y-2">
+                  <Label htmlFor="cash-tendered">Cash Tendered</Label>
+                  <div className="relative">
+                      <Coins className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+                      <Input
+                          id="cash-tendered"
+                          type="number"
+                          placeholder="0.00"
+                          className="pl-10 text-lg"
+                          value={cashTendered ?? ""}
+                          onChange={(e) => setCashTendered(e.target.value ? parseFloat(e.target.value) : null)}
+                          autoFocus
+                      />
+                  </div>
+              </div>
+              {cashTendered !== null && cashTendered >= total && (
+                <div className="text-center bg-green-100 dark:bg-green-900/50 p-3 rounded-md">
+                    <p className="text-sm text-green-700 dark:text-green-300">Change Due</p>
+                    <p className="text-2xl font-bold text-green-800 dark:text-green-200">Rs.{changeDue.toFixed(2)}</p>
+                </div>
+              )}
+               {cashTendered !== null && cashTendered < total && (
+                <div className="text-center bg-red-100 dark:bg-red-900/50 p-3 rounded-md">
+                    <p className="text-sm text-red-700 dark:text-red-300">Insufficient Amount</p>
+                </div>
+              )}
+              <Button 
+                className="w-full" 
+                onClick={() => finalizeTransaction('Cash')}
+                disabled={cashTendered === null || cashTendered < total}
+              >
+                Finalize Sale
+              </Button>
+              <Button variant="link" className="w-full" onClick={resetPaymentState}>
+                Back to Payment Methods
+              </Button>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </>
   );
 }
-
-    

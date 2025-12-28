@@ -15,6 +15,8 @@
  *   but they can only be read by administrators.
  * - /products/{productId}: A global collection of products. Readable by all signed-in users,
  *   but writable only by administrators.
+ * - /transactions/{transactionId}: A global collection of all sales transactions. Users can
+ *   create their own transactions, and admins can read all transactions.
  *
  * Key Security Decisions:
  * - User Enumeration Disabled for Non-Admins: Listing documents in the top-level `/users` collection is
@@ -125,8 +127,23 @@ service cloud.firestore {
     match /products/{productId} {
       allow get: if isSignedIn();
       allow list: if isSignedIn();
-      allow write: if isAdmin();
+      allow write: if isAdmin() || isOwner(request.resource.data.userId); // Also allow updates by owner (for stock)
     }
+
+    /**
+     * @description Stores all completed sales transactions.
+     * @path /transactions/{transactionId}
+     * @allow (create) A signed-in user creating a transaction record for themselves.
+     * @allow (list) A user can list their own transactions. An admin can list all transactions.
+     * @allow (get) A user can get their own transaction. An admin can get any transaction.
+     * @deny (update, delete) Transactions are immutable once created.
+     */
+     match /transactions/{transactionId} {
+        allow get: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+        allow list: if isAdmin() || (isSignedIn() && request.query.where.size() > 0 && request.query.where[0][0] == 'userId' && request.query.where[0][2] == request.auth.uid);
+        allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+        allow update, delete: if false;
+     }
 
     /**
      * @description Global, immutable logs of all user registration attempts.

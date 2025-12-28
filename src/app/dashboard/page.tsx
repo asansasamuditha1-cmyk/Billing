@@ -81,7 +81,7 @@ export default function DashboardPage() {
                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/')}>
                   <Barcode /> {t('start_billing')}
                 </Button>
-                 <Button variant="ghost" className="justify-start gap-2">
+                 <Button variant="ghost" className="justify-start gap-2" onClick={() => router.push('/dashboard/order-history')}>
                   <History /> {t('order_history')}
                 </Button>
                 <Button variant="destructive" className="justify-start gap-2 mt-4" onClick={handleLogout}>
@@ -106,7 +106,7 @@ export default function DashboardPage() {
                       <h3 className="text-lg font-semibold">{t('start_new_billing')}</h3>
                       <p className="text-sm text-muted-foreground mt-1">{t('start_new_billing_description')}</p>
                    </Card>
-                   <Card className="flex flex-col items-center justify-center p-6 text-center hover:bg-accent/50 transition-colors cursor-pointer">
+                   <Card className="flex flex-col items-center justify-center p-6 text-center hover:bg-accent/50 transition-colors cursor-pointer" onClick={() => router.push('/dashboard/order-history')}>
                       <History className="h-12 w-12 text-primary mb-4" />
                       <h3 className="text-lg font-semibold">{t('view_order_history')}</h3>
                       <p className="text-sm text-muted-foreground mt-1">{t('view_order_history_description')}</p>
