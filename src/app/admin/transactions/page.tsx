@@ -81,7 +81,8 @@ export default function TransactionAnalysisPage() {
   const { data: appState, isLoading: appStateLoading } = useDoc<AppState>(appStateQuery);
 
   useEffect(() => {
-    if (!isUserLoading && !user) {
+    if (isUserLoading) return;
+    if (!user) {
       router.push('/admin/login');
       return;
     }

@@ -110,7 +110,8 @@ export default function AdminDashboardPage() {
   const totalUsers = users ? users.length : '...';
 
   useEffect(() => {
-    if (!isUserLoading && !user) {
+    if (isUserLoading) return;
+    if (!user) {
       router.push('/admin/login');
       return;
     }
@@ -121,7 +122,6 @@ export default function AdminDashboardPage() {
         if (adminDoc.exists()) {
           setIsAdmin(true);
         } else {
-          // Not an admin, sign out and redirect
           if (auth) {
             await signOut(auth);
           }
@@ -604,3 +604,5 @@ export default function AdminDashboardPage() {
     </>
   );
 }
+
+    

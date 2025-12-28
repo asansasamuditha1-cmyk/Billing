@@ -10,7 +10,7 @@ import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Trash2 } from 'luci
 import { Button } from '@/components/ui/button';
 import { signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase';
-import { collection, doc, getDoc, query, orderBy, getDocs } from 'firebase/firestore';
+import { collection, doc, getDoc, query, orderBy } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
@@ -34,7 +34,8 @@ export default function UserManagementPage() {
   const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
-    if (!isUserLoading && !user) {
+    if (isUserLoading) return;
+    if (!user) {
       router.push('/admin/login');
       return;
     }
@@ -54,7 +55,6 @@ export default function UserManagementPage() {
   }, [user, isUserLoading, router, firestore, auth]);
 
   const usersQuery = useMemoFirebase(() => {
-    // Only run the query if the user is confirmed to be an admin
     if (!firestore || !isAdmin) return null;
     return query(collection(firestore, 'users'), orderBy('registrationDate', 'desc'));
   }, [firestore, isAdmin]);
@@ -72,7 +72,6 @@ export default function UserManagementPage() {
   const handleDeleteUser = async () => {
     if (!userToDelete || !firestore) return;
     
-    // Prevent admin from deleting themselves
     if (userToDelete.id === user?.uid) {
         toast({
             title: "Cannot Delete Self",
@@ -84,14 +83,12 @@ export default function UserManagementPage() {
     }
 
     try {
-        // Delete user document from 'users' collection
         const userDocRef = doc(firestore, 'users', userToDelete.id);
-        deleteDocumentNonBlocking(userDocRef);
+        await deleteDocumentNonBlocking(userDocRef);
 
-        // If the user is an admin, delete their role document
         if (userToDelete.role === 'admin') {
             const adminRoleRef = doc(firestore, 'roles_admin', userToDelete.id);
-            deleteDocumentNonBlocking(adminRoleRef);
+            await deleteDocumentNonBlocking(adminRoleRef);
         }
         
         toast({
@@ -233,3 +230,5 @@ export default function UserManagementPage() {
     </>
   );
 }
+
+    
