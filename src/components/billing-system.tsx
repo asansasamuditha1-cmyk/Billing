@@ -1,0 +1,302 @@
+"use client";
+
+import React, { useState, useMemo, useEffect } from 'react';
+import Image from 'next/image';
+import {
+  Barcode, PlusCircle, MinusCircle, Trash2, X, TicketPercent,
+  Banknote, CreditCard, Smartphone, Printer, RotateCw, ShoppingCart, Info
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { useToast } from "@/hooks/use-toast";
+import { products, type Product } from '@/lib/products';
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+
+export type CartItem = Product & { quantity: number };
+
+type Transaction = {
+  items: CartItem[];
+  subtotal: number;
+  discountAmount: number;
+  taxAmount: number;
+  total: number;
+  paymentMethod: string;
+  date: string;
+};
+
+const TAX_RATE = 0.08; // 8% sales tax
+
+export default function BillingSystem() {
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [discountInput, setDiscountInput] = useState("");
+  const [appliedDiscount, setAppliedDiscount] = useState({ type: 'percentage', value: 0 });
+  const [view, setView] = useState<'billing' | 'receipt'>('billing');
+  const [lastTransaction, setLastTransaction] = useState<Transaction | null>(null);
+  const [isPaymentDialogOpen, setPaymentDialogOpen] = useState(false);
+  const { toast } = useToast();
+  const [randomProductIndex, setRandomProductIndex] = useState(0);
+
+  useEffect(() => {
+    // Set initial random index on client mount to avoid hydration mismatch
+    setRandomProductIndex(Math.floor(Math.random() * products.length));
+  }, []);
+
+  const handleScanProduct = () => {
+    const productToAdd = products[randomProductIndex];
+    setCart(prevCart => {
+      const existingItem = prevCart.find(item => item.id === productToAdd.id);
+      if (existingItem) {
+        return prevCart.map(item =>
+          item.id === productToAdd.id ? { ...item, quantity: item.quantity + 1 } : item
+        );
+      }
+      return [...prevCart, { ...productToAdd, quantity: 1 }];
+    });
+    // Get a new random index for the next scan
+    setRandomProductIndex(Math.floor(Math.random() * products.length));
+    toast({
+      title: "Item Added",
+      description: `${productToAdd.name} has been added to the cart.`,
+    });
+  };
+
+  const updateQuantity = (productId: string, newQuantity: number) => {
+    if (newQuantity <= 0) {
+      setCart(prevCart => prevCart.filter(item => item.id !== productId));
+    } else {
+      setCart(prevCart =>
+        prevCart.map(item =>
+          item.id === productId ? { ...item, quantity: newQuantity } : item
+        )
+      );
+    }
+  };
+
+  const subtotal = useMemo(() => {
+    return cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  }, [cart]);
+
+  const discountAmount = useMemo(() => {
+    if (appliedDiscount.type === 'percentage') {
+      return subtotal * (appliedDiscount.value / 100);
+    }
+    return 0; // Fixed amount not implemented in this version
+  }, [subtotal, appliedDiscount]);
+
+  const taxableAmount = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
+
+  const taxAmount = useMemo(() => taxableAmount * TAX_RATE, [taxableAmount]);
+
+  const total = useMemo(() => taxableAmount + taxAmount, [taxableAmount, taxAmount]);
+
+  const handleApplyDiscount = () => {
+    const value = parseFloat(discountInput);
+    if (!isNaN(value) && value >= 0 && value <= 100) {
+      setAppliedDiscount({ type: 'percentage', value });
+      toast({
+        title: "Discount Applied",
+        description: `${value}% discount has been successfully applied.`,
+        variant: 'default',
+      });
+    } else {
+      toast({
+        title: "Invalid Discount",
+        description: "Please enter a percentage between 0 and 100.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const processPayment = (method: string) => {
+    if (cart.length === 0) {
+        toast({
+            title: "Empty Cart",
+            description: "Cannot process payment for an empty cart.",
+            variant: "destructive",
+        });
+        return;
+    }
+    const transaction: Transaction = {
+      items: cart,
+      subtotal,
+      discountAmount,
+      taxAmount,
+      total,
+      paymentMethod: method,
+      date: new Date().toLocaleString(),
+    };
+    setLastTransaction(transaction);
+    setView('receipt');
+    setPaymentDialogOpen(false);
+  };
+  
+  const handleNewSale = () => {
+    setCart([]);
+    setDiscountInput("");
+    setAppliedDiscount({ type: 'percentage', value: 0 });
+    setView('billing');
+    setLastTransaction(null);
+  };
+
+  if (view === 'receipt' && lastTransaction) {
+    return (
+      <Card className="max-w-md mx-auto my-8 printable-receipt animate-in fade-in-50">
+        <CardHeader>
+          <CardTitle className="text-center text-2xl font-bold text-primary">Receipt</CardTitle>
+          <p className="text-center text-sm text-muted-foreground">{lastTransaction.date}</p>
+        </CardHeader>
+        <CardContent className="px-4">
+          <p className="text-center font-semibold mb-4">SwiftPay Checkout</p>
+          <Separator className="my-2" />
+          <ScrollArea className="h-48">
+            {lastTransaction.items.map(item => (
+              <div key={item.id} className="flex justify-between items-center py-1 text-sm">
+                <div>
+                  <p className="font-medium">{item.name}</p>
+                  <p className="text-muted-foreground">{item.quantity} x ${item.price.toFixed(2)}</p>
+                </div>
+                <p>${(item.quantity * item.price).toFixed(2)}</p>
+              </div>
+            ))}
+          </ScrollArea>
+          <Separator className="my-2" />
+          <div className="space-y-1 text-sm">
+            <div className="flex justify-between"><span>Subtotal</span><span>${lastTransaction.subtotal.toFixed(2)}</span></div>
+            {lastTransaction.discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount</span><span>-${lastTransaction.discountAmount.toFixed(2)}</span></div>}
+            <div className="flex justify-between"><span>Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span>${lastTransaction.taxAmount.toFixed(2)}</span></div>
+          </div>
+          <Separator className="my-2" />
+          <div className="flex justify-between font-bold text-lg"><span>Total</span><span>${lastTransaction.total.toFixed(2)}</span></div>
+          <Separator className="my-2" />
+          <p className="text-center text-sm">Paid with: {lastTransaction.paymentMethod}</p>
+          <p className="text-center text-xs mt-4">Thank you for shopping with us!</p>
+        </CardContent>
+        <CardFooter className="flex justify-center gap-2 p-4 no-print">
+          <Button onClick={() => window.print()}><Printer className="mr-2" /> Print</Button>
+          <Button variant="outline" onClick={handleNewSale}><RotateCw className="mr-2" /> New Sale</Button>
+        </CardFooter>
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div className="lg:col-span-3">
+          <Card className="h-full">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ShoppingCart /> Current Bill
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {cart.length === 0 ? (
+                <div className="text-center text-muted-foreground py-16 flex flex-col items-center gap-4">
+                  <Info className="w-12 h-12" />
+                  <p className="font-medium">Your cart is empty</p>
+                  <p className="text-sm">Click "Scan Product" to add items to the bill.</p>
+                </div>
+              ) : (
+                <ScrollArea className="h-[calc(100vh-22rem)]">
+                  <div className="space-y-4 pr-4">
+                    {cart.map(item => (
+                      <div key={item.id} className="flex items-center gap-4 animate-in fade-in-20 slide-in-from-left-4">
+                        <Avatar className="h-12 w-12 rounded-md">
+                          <AvatarImage src={item.imageUrl} alt={item.name} data-ai-hint={item.imageHint} />
+                          <AvatarFallback className="rounded-md">{item.name.charAt(0)}</AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1">
+                          <p className="font-semibold">{item.name}</p>
+                          <p className="text-sm text-muted-foreground">${item.price.toFixed(2)}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, item.quantity - 1)}><MinusCircle className="w-4 h-4" /></Button>
+                          <span className="font-medium w-4 text-center">{item.quantity}</span>
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, item.quantity + 1)}><PlusCircle className="w-4 h-4" /></Button>
+                        </div>
+                        <p className="font-semibold w-20 text-right">${(item.price * item.quantity).toFixed(2)}</p>
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive/70 hover:text-destructive" onClick={() => updateQuantity(item.id, 0)}><Trash2 className="w-4 h-4" /></Button>
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+        <div className="lg:col-span-2 space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Barcode /> Scan Item</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground mb-4">Click the button to simulate scanning a product barcode.</p>
+              <Button size="lg" className="w-full" onClick={handleScanProduct}>
+                Scan Product
+              </Button>
+            </CardContent>
+          </Card>
+          
+          <Card>
+            <CardHeader>
+              <CardTitle>Order Summary</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  placeholder="Discount %"
+                  value={discountInput}
+                  onChange={(e) => setDiscountInput(e.target.value)}
+                  className="flex-1"
+                />
+                <Button onClick={handleApplyDiscount} variant="secondary" className="bg-accent/20 text-accent-foreground hover:bg-accent/30">
+                  <TicketPercent className="mr-2 h-4 w-4" /> Apply
+                </Button>
+              </div>
+              <Separator />
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between"><span>Subtotal</span><span className="font-medium">${subtotal.toFixed(2)}</span></div>
+                {discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount ({appliedDiscount.value}%)</span><span className="font-medium">-${discountAmount.toFixed(2)}</span></div>}
+                <div className="flex justify-between"><span>Sales Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span className="font-medium">${taxAmount.toFixed(2)}</span></div>
+              </div>
+              <Separator />
+              <div className="flex justify-between text-xl font-bold"><span>Total</span><span>${total.toFixed(2)}</span></div>
+            </CardContent>
+            <CardFooter>
+              <Button size="lg" className="w-full" onClick={() => setPaymentDialogOpen(true)}>Complete Sale</Button>
+            </CardFooter>
+          </Card>
+        </div>
+      </div>
+
+      <Dialog open={isPaymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Process Payment</DialogTitle>
+            <DialogDescription>Select a payment method to complete the transaction.</DialogDescription>
+          </DialogHeader>
+          <div className="text-center py-4">
+            <p className="text-sm text-muted-foreground">Total Amount Due</p>
+            <p className="text-4xl font-bold">${total.toFixed(2)}</p>
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <Button variant="outline" className="flex-col h-20" onClick={() => processPayment('Cash')}>
+              <Banknote className="h-6 w-6 mb-1" /> Cash
+            </Button>
+            <Button variant="outline" className="flex-col h-20" onClick={() => processPayment('Credit Card')}>
+              <CreditCard className="h-6 w-6 mb-1" /> Credit Card
+            </Button>
+            <Button variant="outline" className="flex-col h-20" onClick={() => processPayment('Mobile')}>
+              <Smartphone className="h-6 w-6 mb-1" /> Mobile
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
