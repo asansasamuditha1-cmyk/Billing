@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -80,48 +81,6 @@ export default function BillingSystem() {
     return selectedProductInfo.stock;
   }, [selectedProductInfo]);
 
-  useEffect(() => {
-    if (isCameraScannerOpen) {
-      const scanner = new Html5QrcodeScanner(
-        BARCODE_SCANNER_ID,
-        { fps: 10, qrbox: 250 },
-        /* verbose= */ false
-      );
-  
-      const onScanSuccess = (decodedText: string, decodedResult: any) => {
-        // handle the scanned code as you like, for example:
-        console.log(`Code matched = ${decodedText}`, decodedResult);
-        if (addToCart(decodedText, 1)) {
-           // Important: stop the scanner once a barcode is successfully scanned
-           scanner.clear().then(() => {
-              console.log("Scanner cleared successfully");
-              setCameraScannerOpen(false);
-           }).catch(error => {
-              console.error("Failed to clear scanner", error);
-           });
-        }
-      };
-  
-      const onScanFailure = (error: any) => {
-        // handle scan failure, usually better to ignore and keep scanning.
-        // console.warn(`Code scan error = ${error}`);
-      };
-  
-      scanner.render(onScanSuccess, onScanFailure);
-  
-      // Cleanup function to stop the scanner when the component unmounts or dialog closes
-      return () => {
-        // Check if scanner is still active before trying to clear
-        if (scanner && scanner.getState()) {
-          scanner.clear().catch(error => {
-            console.error("Failed to clear scanner on cleanup", error);
-          });
-        }
-      };
-    }
-  }, [isCameraScannerOpen]);
-
-
   const addToCart = (productId: string, quantity: number) => {
     if (!products) return false;
     const productToAdd = products.find(p => p.id === productId);
@@ -157,6 +116,60 @@ export default function BillingSystem() {
     });
     return true;
   };
+
+  useEffect(() => {
+    if (isCameraScannerOpen) {
+      // Defer scanner initialization to ensure the container element is in the DOM
+      const timer = setTimeout(() => {
+        try {
+          const scanner = new Html5QrcodeScanner(
+            BARCODE_SCANNER_ID,
+            { fps: 10, qrbox: 250 },
+            /* verbose= */ false
+          );
+
+          const onScanSuccess = (decodedText: string, decodedResult: any) => {
+            if (addToCart(decodedText, 1)) {
+              scanner.clear().then(() => {
+                setCameraScannerOpen(false);
+              }).catch(error => {
+                console.error("Failed to clear scanner", error);
+                setCameraScannerOpen(false); // Close even if clear fails
+              });
+            }
+          };
+
+          const onScanFailure = (error: any) => {
+            // Ignore scan failures, they happen often.
+          };
+
+          scanner.render(onScanSuccess, onScanFailure);
+
+          // Cleanup function
+          return () => {
+             // Check if scanner is still active before trying to clear
+             if (scanner && scanner.getState()) {
+                scanner.clear().catch(error => {
+                  // This can throw an error if the component is already unmounted, so we can often ignore it.
+                  console.error("Failed to clear scanner on cleanup", error);
+                });
+            }
+          };
+        } catch (error) {
+          console.error("Error initializing scanner: ", error);
+          toast({
+            title: "Scanner Error",
+            description: "Could not initialize the barcode scanner.",
+            variant: "destructive",
+          });
+          setCameraScannerOpen(false);
+        }
+      }, 100); // A small delay is often enough for the DOM to update
+
+      return () => clearTimeout(timer);
+    }
+  }, [isCameraScannerOpen, products, toast, cart]);
+
 
   const handleBarcodeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -579,7 +592,7 @@ export default function BillingSystem() {
                     Point your camera at a product barcode.
                 </DialogDescription>
             </DialogHeader>
-            <div id={BARCODE_SCANNER_ID} className="relative w-full aspect-square bg-black rounded-md overflow-hidden">
+            <div id={BARCODE_SCANNER_ID} className="relative w-full aspect-video bg-black rounded-md overflow-hidden">
                {/* The barcode scanner library will mount its UI here. */}
             </div>
         </DialogContent>
@@ -666,3 +679,5 @@ export default function BillingSystem() {
     </>
   );
 }
+
+    
