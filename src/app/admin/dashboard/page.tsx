@@ -1,6 +1,6 @@
 'use client';
 import Header from '@/components/header';
-import { useUser, useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -8,7 +8,7 @@ import * as z from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Barcode, Users, FileText, LogOut, LayoutDashboard, AlertCircle, CheckCircle2, PackagePlus } from 'lucide-react';
+import { Barcode, Users, FileText, LogOut, LayoutDashboard, AlertCircle, CheckCircle2, PackagePlus, Trash2, Package } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,6 +19,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import type { Product } from '@/lib/products';
 
 const productSchema = z.object({
   name: z.string().min(3, { message: "Product name must be at least 3 characters." }),
@@ -36,6 +38,7 @@ export default function AdminDashboardPage() {
   const firestore = useFirestore();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
 
   const { register, handleSubmit, reset, formState: { errors } } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
@@ -46,7 +49,13 @@ export default function AdminDashboardPage() {
     return query(collection(firestore, 'registrationLogs'), orderBy('registrationTime', 'desc'), limit(10));
   }, [firestore]);
   
+  const productsQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, 'products'), orderBy('name'));
+  }, [firestore]);
+
   const { data: registrationLogs, isLoading: logsLoading } = useCollection(registrationLogsQuery);
+  const { data: products, isLoading: productsLoading } = useCollection<Product>(productsQuery);
   
   const totalUsers = 'N/A';
   const usersLoading = false;
@@ -118,6 +127,21 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleDeleteProduct = () => {
+    if (!productToDelete || !firestore) return;
+
+    const productRef = doc(firestore, 'products', productToDelete.id);
+    deleteDocumentNonBlocking(productRef);
+
+    toast({
+      title: "Product Deleted",
+      description: `${productToDelete.name} has been removed from the catalog.`,
+      variant: "destructive",
+    });
+
+    setProductToDelete(null); // Close the dialog
+  };
+
   if (isUserLoading || !user) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -129,6 +153,7 @@ export default function AdminDashboardPage() {
   const successfulRegistrations = registrationLogs?.filter(log => log.successful).length || 0;
 
   return (
+    <>
     <div className="min-h-screen bg-background text-foreground">
       <Header />
       <main className="container mx-auto px-4 py-8">
@@ -235,6 +260,47 @@ export default function AdminDashboardPage() {
 
             <Card>
               <CardHeader>
+                <CardTitle className="flex items-center gap-2"><Package /> Product Catalog</CardTitle>
+                <CardDescription>View and manage existing products in the catalog.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Product Name</TableHead>
+                      <TableHead>Barcode</TableHead>
+                      <TableHead className="text-right">Price</TableHead>
+                      <TableHead className="text-right">Stock</TableHead>
+                      <TableHead className="text-center">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {productsLoading ? (
+                      <TableRow><TableCell colSpan={5} className="text-center">Loading products...</TableCell></TableRow>
+                    ) : products && products.length > 0 ? (
+                      products.map(product => (
+                        <TableRow key={product.id}>
+                          <TableCell className="font-medium">{product.name}</TableCell>
+                          <TableCell>{product.barcode}</TableCell>
+                          <TableCell className="text-right">${product.price.toFixed(2)}</TableCell>
+                          <TableCell className="text-right">{product.stock}</TableCell>
+                          <TableCell className="text-center">
+                            <Button variant="ghost" size="icon" className="text-destructive/70 hover:text-destructive" onClick={() => setProductToDelete(product)}>
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow><TableCell colSpan={5} className="text-center">No products in catalog.</TableCell></TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
                 <CardTitle>Recent Registration Logs</CardTitle>
                 <CardDescription>A list of the 10 most recent user registration attempts.</CardDescription>
               </CardHeader>
@@ -274,5 +340,25 @@ export default function AdminDashboardPage() {
         </div>
       </main>
     </div>
+    
+    <AlertDialog open={!!productToDelete} onOpenChange={(isOpen) => !isOpen && setProductToDelete(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This action cannot be undone. This will permanently delete the product
+            <span className="font-semibold"> {productToDelete?.name} </span>
+            from the catalog.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => setProductToDelete(null)}>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={handleDeleteProduct} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
