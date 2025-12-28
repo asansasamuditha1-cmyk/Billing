@@ -31,6 +31,8 @@ type Transaction = {
   total: number;
   paymentMethod: string;
   createdAt: any;
+  cashTendered?: number;
+  changeDue?: number;
 };
 
 export default function BillingSystem() {
@@ -48,25 +50,10 @@ export default function BillingSystem() {
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'credit' | 'mobile' | null>(null);
   const [cashTendered, setCashTendered] = useState<number | null>(null);
   const { toast } = useToast();
-  const [randomProductIndex, setRandomProductIndex] = useState(0);
   const [manualProductId, setManualProductId] = useState<string | null>(null);
   const [manualQuantity, setManualQuantity] = useState(1);
   const receiptRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (products && products.length > 0) {
-      setRandomProductIndex(Math.floor(Math.random() * products.length));
-    }
-  }, [products]);
-
-  const handleScanProduct = () => {
-    if (!products || products.length === 0) return;
-    const productToAdd = products[randomProductIndex];
-    addToCart(productToAdd.id, 1);
-    // Get a new random index for the next scan
-    setRandomProductIndex(Math.floor(Math.random() * products.length));
-  };
-  
   const addToCart = (productId: string, quantity: number) => {
     if (!products) return;
     const productToAdd = products.find(p => p.id === productId);
@@ -100,6 +87,13 @@ export default function BillingSystem() {
         title: "Item Added",
         description: `${quantity} x ${productToAdd.name} has been added to the cart.`,
     });
+  };
+
+  const handleScanProduct = () => {
+    if (!products || products.length === 0) return;
+    // In a real scenario, this would come from a barcode scanner
+    const randomProduct = products[Math.floor(Math.random() * products.length)];
+    addToCart(randomProduct.id, 1);
   };
 
 
@@ -212,7 +206,7 @@ export default function BillingSystem() {
   const finalizeTransaction = async (method: string) => {
     if (!user || !firestore) return;
     
-    if(method === 'cash' && (cashTendered === null || cashTendered < total)) {
+    if(method.toLowerCase() === 'cash' && (cashTendered === null || cashTendered < total)) {
         toast({ title: "Invalid Cash Amount", description: "Cash tendered must be greater than or equal to the total.", variant: "destructive" });
         return;
     }
@@ -225,6 +219,10 @@ export default function BillingSystem() {
       total,
       paymentMethod: method,
       createdAt: serverTimestamp(),
+      ...(method.toLowerCase() === 'cash' && {
+          cashTendered: cashTendered!,
+          changeDue: changeDue
+      })
     };
     
     // Save transaction to Firestore
@@ -309,6 +307,15 @@ export default function BillingSystem() {
               <Separator className="my-2" />
               <div className="flex justify-between font-bold text-lg"><span>Total</span><span>Rs.{lastTransaction.total.toFixed(2)}</span></div>
               <Separator className="my-2" />
+
+              {lastTransaction.paymentMethod.toLowerCase() === 'cash' && (
+                <div className="space-y-1 text-sm">
+                   <div className="flex justify-between"><span>Cash Tendered</span><span>Rs.{lastTransaction.cashTendered?.toFixed(2)}</span></div>
+                   <div className="flex justify-between"><span>Change Due</span><span>Rs.{lastTransaction.changeDue?.toFixed(2)}</span></div>
+                  <Separator className="my-2" />
+                </div>
+              )}
+
               <p className="text-center text-sm">Paid with: {lastTransaction.paymentMethod}</p>
               <p className="text-center text-xs mt-4">Thank you for shopping with us!</p>
             </CardContent>
