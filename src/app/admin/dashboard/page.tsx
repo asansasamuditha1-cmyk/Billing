@@ -1,3 +1,4 @@
+
 'use client';
 import Header from '@/components/header';
 import { useUser, useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
@@ -70,6 +71,8 @@ export default function AdminDashboardPage() {
   const [logToDelete, setLogToDelete] = useState<RegistrationLog | null>(null);
   const [cashLogToDelete, setCashLogToDelete] = useState<CashDrawerLog | null>(null);
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
 
   const { control, register, handleSubmit, reset, formState: { errors } } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
@@ -80,24 +83,24 @@ export default function AdminDashboardPage() {
   });
 
   const usersQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
+    if (!firestore || !isAdmin) return null;
     return collection(firestore, 'users');
-  }, [firestore]);
+  }, [firestore, isAdmin]);
 
   const registrationLogsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
+    if (!firestore || !isAdmin) return null;
     return query(collection(firestore, 'registrationLogs'), orderBy('registrationTime', 'desc'), limit(10));
-  }, [firestore]);
+  }, [firestore, isAdmin]);
   
   const cashDrawerLogsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
+    if (!firestore || !isAdmin) return null;
     return query(collection(firestore, 'cashDrawerLogs'), orderBy('timestamp', 'desc'), limit(10));
-  }, [firestore]);
+  }, [firestore, isAdmin]);
 
   const productsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
+    if (!firestore || !isAdmin) return null;
     return query(collection(firestore, 'products'), orderBy('name'));
-  }, [firestore]);
+  }, [firestore, isAdmin]);
 
   const { data: users, isLoading: usersLoading, error: usersError } = useCollection<FirebaseUserType>(usersQuery);
   const { data: registrationLogs, isLoading: logsLoading } = useCollection<RegistrationLog>(registrationLogsQuery);
@@ -115,7 +118,9 @@ export default function AdminDashboardPage() {
       const checkAdmin = async () => {
         const adminDocRef = doc(firestore, 'roles_admin', user.uid);
         const adminDoc = await getDoc(adminDocRef);
-        if (!adminDoc.exists()) {
+        if (adminDoc.exists()) {
+          setIsAdmin(true);
+        } else {
           // Not an admin, sign out and redirect
           if (auth) {
             await signOut(auth);
@@ -246,10 +251,10 @@ export default function AdminDashboardPage() {
       setCashLogToDelete(null);
   }
 
-  if (isUserLoading || !user) {
+  if (isUserLoading || !user || !isAdmin) {
     return (
       <div className="flex h-screen items-center justify-center">
-        <div>Loading...</div>
+        <div>Loading & Verifying Access...</div>
       </div>
     );
   }
