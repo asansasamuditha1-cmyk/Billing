@@ -163,7 +163,7 @@ export default function BillingSystem() {
     return 0; // Fixed amount not implemented in this version
   }, [subtotal, appliedDiscount]);
 
-  const total = useMemo(() => subtotal - discountAmount, [subtotal, appliedDiscount]);
+  const total = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
 
   const handleApplyDiscount = () => {
     const value = parseFloat(discountInput);
@@ -310,8 +310,8 @@ export default function BillingSystem() {
 
               {lastTransaction.paymentMethod.toLowerCase() === 'cash' && (
                 <div className="space-y-1 text-sm">
-                   <div className="flex justify-between"><span>Cash Tendered</span><span>Rs.{lastTransaction.cashTendered?.toFixed(2)}</span></div>
-                   <div className="flex justify-between"><span>Change Due</span><span>Rs.{lastTransaction.changeDue?.toFixed(2)}</span></div>
+                   <div className="flex justify-between"><span>Cash Tendered</span><span>Rs.{lastTransaction.cashTendered?.toFixed(2) || '0.00'}</span></div>
+                   <div className="flex justify-between"><span>Change Due</span><span>Rs.{lastTransaction.changeDue?.toFixed(2) || '0.00'}</span></div>
                   <Separator className="my-2" />
                 </div>
               )}
