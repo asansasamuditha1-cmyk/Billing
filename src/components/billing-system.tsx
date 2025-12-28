@@ -36,6 +36,14 @@ type Transaction = {
   changeDue?: number;
 };
 
+// Define BarcodeDetector type if it's not available in the default TS lib
+declare global {
+  interface Window {
+    BarcodeDetector: any;
+  }
+}
+
+
 export default function BillingSystem() {
   const { user } = useUser();
   const firestore = useFirestore();
@@ -56,8 +64,11 @@ export default function BillingSystem() {
   const [barcodeInputValue, setBarcodeInputValue] = useState('');
   const [isCameraScannerOpen, setCameraScannerOpen] = useState(false);
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const [isBarcodeDetectorSupported, setBarcodeDetectorSupported] = useState(true);
   const videoRef = useRef<HTMLVideoElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
+  const animationFrameId = useRef<number>();
+  const [barcodeDetector, setBarcodeDetector] = useState<any>(null);
 
   const selectedProductInfo = useMemo(() => {
     if (!manualProductId || !products) return null;
@@ -76,6 +87,34 @@ export default function BillingSystem() {
     if (!selectedProductInfo) return null;
     return selectedProductInfo.stock;
   }, [selectedProductInfo]);
+
+  useEffect(() => {
+    if ('BarcodeDetector' in window) {
+      setBarcodeDetector(new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'] }));
+    } else {
+      setBarcodeDetectorSupported(false);
+    }
+  }, []);
+
+  const detectBarcode = async () => {
+    if (videoRef.current && videoRef.current.readyState === 4 && barcodeDetector) {
+      try {
+        const barcodes = await barcodeDetector.detect(videoRef.current);
+        if (barcodes.length > 0) {
+          const barcodeValue = barcodes[0].rawValue;
+          if (addToCart(barcodeValue, 1)) {
+            setCameraScannerOpen(false); // Close dialog on successful scan
+          }
+        }
+      } catch (error) {
+        console.error('Barcode detection failed:', error);
+      }
+    }
+    // Continue scanning
+    if (isCameraScannerOpen) {
+       animationFrameId.current = requestAnimationFrame(detectBarcode);
+    }
+  };
 
   useEffect(() => {
     if (isCameraScannerOpen) {
@@ -98,14 +137,34 @@ export default function BillingSystem() {
       };
       getCameraPermission();
     } else {
-      // Stop camera stream when dialog is closed
+      // Stop camera stream and scanning when dialog is closed
       if (videoRef.current && videoRef.current.srcObject) {
         const stream = videoRef.current.srcObject as MediaStream;
         stream.getTracks().forEach(track => track.stop());
         videoRef.current.srcObject = null;
       }
+       if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+      }
     }
+
+    return () => {
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+      }
+    };
   }, [isCameraScannerOpen, toast]);
+
+  useEffect(() => {
+    if (isCameraScannerOpen && hasCameraPermission && barcodeDetector) {
+      detectBarcode();
+    }
+     return () => {
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+      }
+    };
+  }, [isCameraScannerOpen, hasCameraPermission, barcodeDetector]);
 
 
   const addToCart = (productId: string, quantity: number) => {
@@ -583,9 +642,14 @@ export default function BillingSystem() {
                     </div>
                 )}
             </div>
-             <p className="text-xs text-muted-foreground text-center">
-                Note: Barcode detection logic is not fully implemented. This is a visual placeholder.
-            </p>
+             {!isBarcodeDetectorSupported && (
+                <Alert variant="destructive">
+                    <AlertTitle>Barcode Scanner Not Supported</AlertTitle>
+                    <AlertDescription>
+                        Your browser does not support the Barcode Detection API. Please use a different browser or the manual input field.
+                    </AlertDescription>
+                </Alert>
+             )}
         </DialogContent>
       </Dialog>
 
