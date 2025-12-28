@@ -2,7 +2,7 @@
 import Header from '@/components/header';
 import { useUser, useFirestore } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Barcode, History, User as UserIcon, LogOut, LayoutDashboard, ShoppingCart } from 'lucide-react';
@@ -17,8 +17,8 @@ export default function DashboardPage() {
   const router = useRouter();
   const auth = useAuth();
   const firestore = useFirestore();
-  const { t, i18n } = useTranslation();
-
+  const { t } = useTranslation();
+  const [isAdmin, setIsAdmin] = useState<boolean|null>(null);
 
   useEffect(() => {
     if (isUserLoading) return;
@@ -32,10 +32,14 @@ export default function DashboardPage() {
             const adminDocRef = doc(firestore, 'roles_admin', user.uid);
             const adminDoc = await getDoc(adminDocRef);
             if (adminDoc.exists()) {
-            router.push('/admin/dashboard');
+                setIsAdmin(true);
+                router.push('/admin/dashboard');
+            } else {
+                setIsAdmin(false);
             }
         } catch(e) {
             console.error("Error checking admin status", e);
+            setIsAdmin(false);
         }
       };
       checkAdmin();
@@ -49,7 +53,7 @@ export default function DashboardPage() {
     }
   };
 
-  if (isUserLoading || !user) {
+  if (isUserLoading || isAdmin === null || isAdmin === true) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div>Loading...</div>
@@ -66,12 +70,12 @@ export default function DashboardPage() {
             <Card>
               <CardHeader className="flex flex-row items-center gap-4 pb-2">
                 <Avatar className="h-16 w-16">
-                  <AvatarImage src={user.photoURL || undefined} />
-                  <AvatarFallback>{user.email?.charAt(0).toUpperCase()}</AvatarFallback>
+                  <AvatarImage src={user?.photoURL || undefined} />
+                  <AvatarFallback>{user?.email?.charAt(0).toUpperCase()}</AvatarFallback>
                 </Avatar>
                 <div>
                   <CardTitle className="text-xl">
-                    {user.displayName || user.email?.split('@')[0]}
+                    {user?.displayName || user?.email?.split('@')[0]}
                   </CardTitle>
                   <p className="text-sm text-muted-foreground">{t('user')}</p>
                 </div>

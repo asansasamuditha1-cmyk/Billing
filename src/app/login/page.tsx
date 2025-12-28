@@ -62,7 +62,7 @@ export default function LoginPage() {
       const user = userCredential.user;
 
       const userDocRef = doc(firestore, 'users', user.uid);
-      await setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
+      setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
 
       const adminDocRef = doc(firestore, 'roles_admin', user.uid);
       const adminDoc = await getDoc(adminDocRef);

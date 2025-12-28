@@ -70,7 +70,7 @@ export default function AdminLoginPage() {
       const adminDoc = await getDoc(adminDocRef);
 
       if (!adminDoc.exists()) {
-        await auth.signOut();
+        if(auth.currentUser) await auth.signOut();
         toast({
           variant: 'destructive',
           title: 'Access Denied',
@@ -81,7 +81,7 @@ export default function AdminLoginPage() {
       }
       
       const userDocRef = doc(firestore, 'users', user.uid);
-      await setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
+      setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
 
       toast({
         title: 'Admin Login Successful',

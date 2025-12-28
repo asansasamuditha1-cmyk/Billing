@@ -269,7 +269,7 @@ export default function AdminDashboardPage() {
       setCashLogToDelete(null);
   }
 
-  if (isUserLoading || isVerifying || !user) {
+  if (isUserLoading || isVerifying || !isAdmin) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div>Loading & Verifying Access...</div>
@@ -289,12 +289,12 @@ export default function AdminDashboardPage() {
             <Card>
               <CardHeader className="flex flex-row items-center gap-4 pb-2">
                 <Avatar className="h-16 w-16">
-                  <AvatarImage src={user.photoURL || undefined} />
-                  <AvatarFallback>{user.email?.charAt(0).toUpperCase()}</AvatarFallback>
+                  <AvatarImage src={user?.photoURL || undefined} />
+                  <AvatarFallback>{user?.email?.charAt(0).toUpperCase()}</AvatarFallback>
                 </Avatar>
                 <div>
                   <CardTitle className="text-xl">
-                    {user.displayName || user.email?.split('@')[0]}
+                    {user?.displayName || user?.email?.split('@')[0]}
                   </CardTitle>
                   <p className="text-sm text-muted-foreground">Administrator</p>
                 </div>

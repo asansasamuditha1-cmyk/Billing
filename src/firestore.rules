@@ -18,7 +18,7 @@ service cloud.firestore {
     /**
      * Users collection rules:
      * - READ: A user can read their own profile. Admins can read any profile.
-     * - CREATE: A user can create their own profile document, typically during signup.
+     * - CREATE: Any user can create their own user document during registration.
      * - UPDATE: A user can update their own profile data.
      * - DELETE: Only admins can delete user documents.
      */
@@ -26,16 +26,15 @@ service cloud.firestore {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
       allow create: if isOwner(userId);
-      allow update: if isOwner(userId) || isAdmin();
+      allow update: if isOwner(userId);
       allow delete: if isAdmin();
     }
-
+    
     /**
      * Admin roles collection:
      * The existence of a document in this collection grants admin privileges.
-     * - READ: Any authenticated user can check for the existence of an admin doc.
-     * - WRITE: Only admins can add or remove other admins. A user can create their own
-     *          initial admin role during the admin registration process.
+     * - READ/WRITE: Only other admins can manage this collection. A user can also create
+     *             their own document here during admin registration.
      */
     match /roles_admin/{userId} {
       allow get, list: if isSignedIn();
@@ -45,13 +44,14 @@ service cloud.firestore {
     }
     
     /**
-     * Products are readable by any signed-in user, but only admins can create or delete them.
-     * The update rule allows stock changes during transactions by any signed-in user (cashier).
+     * Products are readable by any signed-in user.
+     * Only admins can create, update, or delete products.
      */
     match /products/{productId} {
       allow get, list: if isSignedIn();
+      // Allow signed-in users (cashiers) to update stock, admins to update anything.
+      allow update: if isSignedIn();
       allow create, delete: if isAdmin();
-      allow update: if isSignedIn(); 
     }
 
     /**

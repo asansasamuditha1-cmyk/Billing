@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
 
@@ -66,8 +66,6 @@ export default function RegisterPage() {
     }
     setIsLoading(true);
     
-    const logRef = doc(firestore, 'registrationLogs', `failed_${Date.now()}`);
-
     try {
       const userCredential = await createUserWithEmailAndPassword(
         auth,
@@ -75,6 +73,8 @@ export default function RegisterPage() {
         data.password
       );
       const user = userCredential.user;
+
+      await updateProfile(user, { displayName: `${data.firstName} ${data.lastName}`});
 
       const batch = writeBatch(firestore);
 
@@ -119,8 +119,10 @@ export default function RegisterPage() {
         failureReason: error.message,
         attemptedEmail: data.email
       };
-      // Not using non-blocking here as we want to ensure logs are written
-      await writeBatch(firestore).set(failLogRef, failLogData).commit();
+      
+      const batch = writeBatch(firestore);
+      batch.set(failLogRef, failLogData);
+      await batch.commit();
 
       toast({
         variant: 'destructive',

@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
 
@@ -74,6 +74,8 @@ export default function AdminRegisterPage() {
       );
       const user = userCredential.user;
 
+      await updateProfile(user, { displayName: `${data.firstName} ${data.lastName}`});
+
       const batch = writeBatch(firestore);
 
       const userDocRef = doc(firestore, 'users', user.uid);
@@ -90,7 +92,7 @@ export default function AdminRegisterPage() {
       batch.set(userDocRef, userData);
 
       const adminRoleRef = doc(firestore, 'roles_admin', user.uid);
-      batch.set(adminRoleRef, { createdAt: serverTimestamp() });
+      batch.set(adminRoleRef, { createdAt: serverTimestamp(), userId: user.uid });
       
       const logRef = doc(firestore, 'registrationLogs', user.uid);
       batch.set(logRef, {
@@ -112,15 +114,19 @@ export default function AdminRegisterPage() {
     } catch (error: any) {
       console.error('Admin Registration Error:', error);
       
-      const logRef = doc(firestore, 'registrationLogs', `failed_admin_${Date.now()}`);
-      await writeBatch(firestore).set(logRef, {
+      const failLogRef = doc(firestore, 'registrationLogs', `failed_admin_${Date.now()}`);
+      const failLogData = {
         id: `failed_admin_${Date.now()}`,
         registrationTime: serverTimestamp(),
         userAgent: navigator.userAgent,
         successful: false,
         failureReason: error.message,
         attemptedEmail: data.email,
-      }).commit();
+      };
+
+      const batch = writeBatch(firestore);
+      batch.set(failLogRef, failLogData);
+      await batch.commit();
 
       toast({
         variant: 'destructive',

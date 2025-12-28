@@ -1,6 +1,6 @@
 'use client';
 import Header from '@/components/header';
-import { useUser, useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -132,7 +132,7 @@ export default function UserManagementPage() {
   };
 
 
-  if (isUserLoading || isVerifying || !user) {
+  if (isUserLoading || isVerifying || !isAdmin) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div>Loading & Verifying Access...</div>

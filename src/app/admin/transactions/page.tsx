@@ -137,7 +137,7 @@ export default function TransactionAnalysisPage() {
       setIsSaving(true);
       try {
         const appStateRef = doc(firestore, 'app_state', 'cashDrawer');
-        await setDocumentNonBlocking(appStateRef, { initialCashInDrawer: initialCashInput }, { merge: true });
+        setDocumentNonBlocking(appStateRef, { initialCashInDrawer: initialCashInput }, { merge: true });
         toast({
             title: "Saved!",
             description: "Initial cash in drawer has been updated."
@@ -154,7 +154,7 @@ export default function TransactionAnalysisPage() {
 
     try {
         const transactionRef = doc(firestore, 'transactions', transactionToDelete.id);
-        await deleteDocumentNonBlocking(transactionRef);
+        deleteDocumentNonBlocking(transactionRef);
 
         toast({
             title: "Transaction Deleted",
@@ -278,7 +278,7 @@ export default function TransactionAnalysisPage() {
   };
 
 
-  if (isUserLoading || isVerifying || !user || appStateLoading) {
+  if (isUserLoading || isVerifying || !isAdmin || appStateLoading) {
     return <div className="flex h-screen items-center justify-center"><div>Loading & Verifying Access...</div></div>;
   }
   
@@ -347,12 +347,12 @@ export default function TransactionAnalysisPage() {
              <Card>
               <CardHeader className="flex flex-row items-center gap-4 pb-2">
                 <Avatar className="h-16 w-16">
-                  <AvatarImage src={user.photoURL || undefined} />
-                  <AvatarFallback>{user.email?.charAt(0).toUpperCase()}</AvatarFallback>
+                  <AvatarImage src={user?.photoURL || undefined} />
+                  <AvatarFallback>{user?.email?.charAt(0).toUpperCase()}</AvatarFallback>
                 </Avatar>
                 <div>
                   <CardTitle className="text-xl">
-                    {user.displayName || user.email?.split('@')[0]}
+                    {user?.displayName || user?.email?.split('@')[0]}
                   </CardTitle>
                   <p className="text-sm text-muted-foreground">Administrator</p>
                 </div>

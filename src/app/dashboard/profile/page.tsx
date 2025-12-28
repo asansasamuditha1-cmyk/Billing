@@ -114,10 +114,12 @@ export default function ProfilePage() {
       async () => {
         try {
           const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-          await updateProfile(user, { photoURL: downloadURL });
+          if (auth.currentUser) {
+            await updateProfile(auth.currentUser, { photoURL: downloadURL });
+          }
           
           const userDocRef = doc(firestore, 'users', user.uid);
-          await setDocumentNonBlocking(userDocRef, { photoURL: downloadURL }, { merge: true });
+          setDocumentNonBlocking(userDocRef, { photoURL: downloadURL }, { merge: true });
 
           toast({
             title: "Profile Picture Updated",
@@ -153,7 +155,8 @@ export default function ProfilePage() {
         description: 'Your password has been updated. Please log in again.',
       });
       reset();
-      await handleLogout();
+      if(auth) await signOut(auth);
+      router.push('/login');
 
     } catch (error: any) {
       console.error(error);
@@ -187,7 +190,7 @@ export default function ProfilePage() {
                 </Avatar>
                 <div>
                   <CardTitle className="text-xl">
-                    {userData?.firstName || user.email?.split('@')[0]}
+                    {user.displayName || userData?.firstName || user.email?.split('@')[0]}
                   </CardTitle>
                   <p className="text-sm text-muted-foreground">{userData?.role || 'User'}</p>
                 </div>
@@ -249,7 +252,7 @@ export default function ProfilePage() {
                         </div>
                         
                         <div className="text-center">
-                            <p className="font-semibold text-2xl">{userData?.firstName} {userData?.lastName}</p>
+                            <p className="font-semibold text-2xl">{user.displayName || `${userData?.firstName} ${userData?.lastName}`}</p>
                             <p className="text-muted-foreground">{userData?.username}</p>
                         </div>
                     </div>
@@ -304,7 +307,8 @@ export default function ProfilePage() {
                         {errors.newPassword && <p className="text-sm text-destructive">{errors.newPassword.message}</p>}
                       </div>
                        <div className="space-y-2">
-                        <Label htmlFor="confirmPassword">Confirm New Password</Label>                        <Input id="confirmPassword" type="password" {...register('confirmPassword')} disabled={isPasswordLoading} />
+                        <Label htmlFor="confirmPassword">Confirm New Password</Label>
+                        <Input id="confirmPassword" type="password" {...register('confirmPassword')} disabled={isPasswordLoading} />
                         {errors.confirmPassword && <p className="text-sm text-destructive">{errors.confirmPassword.message}</p>}
                       </div>
                   </CardContent>

@@ -6,7 +6,6 @@ import { doc, getDoc } from 'firebase/firestore';
 
 import Header from '@/components/header';
 import BillingSystem from '@/components/billing-system';
-import { useAuth } from '@/firebase';
 
 export default function Home() {
   const { user, isUserLoading } = useUser();
@@ -21,9 +20,7 @@ export default function Home() {
       router.push('/login');
       return;
     }
-    // If the user is logged in, check if they are an admin.
-    // Regular users will stay on this page.
-    if (firestore) {
+    if (firestore && user) {
       const adminDocRef = doc(firestore, 'roles_admin', user.uid);
       getDoc(adminDocRef).then(adminDoc => {
         if (adminDoc.exists()) {
@@ -33,8 +30,6 @@ export default function Home() {
     }
   }, [user, isUserLoading, router, firestore]);
 
-  // When loading or if the user is not a standard user, show a loading screen.
-  // The dashboard pages will handle redirection for admins or other roles.
   if (isUserLoading || !user) {
     return (
       <div className="flex h-screen items-center justify-center no-print">
@@ -43,7 +38,6 @@ export default function Home() {
     );
   }
 
-  // If we have a user, and they are not an admin, show the billing system
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Header />
