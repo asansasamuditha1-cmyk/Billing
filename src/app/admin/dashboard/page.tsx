@@ -1,23 +1,45 @@
 'use client';
 import Header from '@/components/header';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import * as z from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Barcode, Users, FileText, LogOut, LayoutDashboard, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Barcode, Users, FileText, LogOut, LayoutDashboard, AlertCircle, CheckCircle2, PackagePlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase';
 import { collection, doc, getDoc, query, orderBy, limit } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { useToast } from '@/hooks/use-toast';
+import { PlaceHolderImages } from '@/lib/placeholder-images';
+
+const productSchema = z.object({
+  name: z.string().min(3, { message: "Product name must be at least 3 characters." }),
+  price: z.coerce.number().positive({ message: "Price must be a positive number." }),
+  stock: z.coerce.number().int().min(0, { message: "Stock can't be negative." }),
+  barcode: z.string().min(5, { message: "Barcode must be at least 5 characters." }),
+});
+
+type ProductFormValues = z.infer<typeof productSchema>;
 
 export default function AdminDashboardPage() {
   const { user, isUserLoading } = useUser();
   const router = useRouter();
   const auth = useAuth();
   const firestore = useFirestore();
+  const { toast } = useToast();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<ProductFormValues>({
+    resolver: zodResolver(productSchema),
+  });
 
   const registrationLogsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
@@ -25,7 +47,13 @@ export default function AdminDashboardPage() {
   }, [firestore]);
   
   const { data: registrationLogs, isLoading: logsLoading } = useCollection(registrationLogsQuery);
-  const { data: allUsers, isLoading: usersLoading } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]));
+  
+  const allUsersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
+  const { data: allUsers, isLoading: usersLoading, error: usersError } = useCollection(allUsersQuery);
+
+  // This is a workaround for the security rule that prevents listing users.
+  // In a real app, you'd have a separate count maintained by a cloud function.
+  const totalUsers = allUsers?.length ?? 'N/A';
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -38,7 +66,9 @@ export default function AdminDashboardPage() {
         const adminDoc = await getDoc(adminDocRef);
         if (!adminDoc.exists()) {
           // Not an admin, sign out and redirect
-          await signOut(auth);
+          if (auth) {
+            await signOut(auth);
+          }
           router.push('/login');
         }
       };
@@ -53,6 +83,44 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const onProductSubmit = async (data: ProductFormValues) => {
+    if (!firestore) return;
+    setIsSubmitting(true);
+
+    try {
+      const productRef = doc(firestore, 'products', data.barcode);
+      const randomImage = PlaceHolderImages[Math.floor(Math.random() * PlaceHolderImages.length)];
+      
+      const productData = {
+        id: data.barcode,
+        name: data.name,
+        price: data.price,
+        stock: data.stock,
+        barcode: data.barcode,
+        imageUrl: randomImage.imageUrl,
+        imageHint: randomImage.imageHint,
+      };
+
+      setDocumentNonBlocking(productRef, productData, { merge: true });
+
+      toast({
+        title: "Product Added",
+        description: `${data.name} has been added to the catalog.`,
+      });
+      reset();
+
+    } catch (error) {
+       console.error("Error adding product: ", error);
+       toast({
+        title: "Error",
+        description: "Failed to add product. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   if (isUserLoading || !user) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -61,7 +129,6 @@ export default function AdminDashboardPage() {
     );
   }
 
-  const totalUsers = allUsers?.length || 0;
   const successfulRegistrations = registrationLogs?.filter(log => log.successful).length || 0;
 
   return (
@@ -112,7 +179,9 @@ export default function AdminDashboardPage() {
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold">{usersLoading ? '...' : totalUsers}</div>
-                    <p className="text-xs text-muted-foreground">Total registered users in the system</p>
+                    <p className="text-xs text-muted-foreground">
+                      {usersError ? 'Cannot display users' : 'Total registered users'}
+                    </p>
                   </CardContent>
                 </Card>
                 <Card>
@@ -126,6 +195,46 @@ export default function AdminDashboardPage() {
                   </CardContent>
                 </Card>
             </div>
+            
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2"><PackagePlus /> Add New Product</CardTitle>
+                <CardDescription>Fill out the form to add a new product to the catalog.</CardDescription>
+              </CardHeader>
+              <form onSubmit={handleSubmit(onProductSubmit)}>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="name">Product Name</Label>
+                      <Input id="name" {...register('name')} disabled={isSubmitting} />
+                      {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="barcode">Barcode (SKU)</Label>
+                      <Input id="barcode" {...register('barcode')} disabled={isSubmitting} />
+                      {errors.barcode && <p className="text-sm text-destructive">{errors.barcode.message}</p>}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="price">Price</Label>
+                      <Input id="price" type="number" step="0.01" {...register('price')} disabled={isSubmitting} />
+                      {errors.price && <p className="text-sm text-destructive">{errors.price.message}</p>}
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="stock">Stock Quantity</Label>
+                      <Input id="stock" type="number" {...register('stock')} disabled={isSubmitting} />
+                      {errors.stock && <p className="text-sm text-destructive">{errors.stock.message}</p>}
+                    </div>
+                  </div>
+                </CardContent>
+                <CardFooter>
+                   <Button type="submit" disabled={isSubmitting}>
+                    {isSubmitting ? 'Adding Product...' : 'Add Product'}
+                  </Button>
+                </CardFooter>
+              </form>
+            </Card>
 
             <Card>
               <CardHeader>

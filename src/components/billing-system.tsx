@@ -13,10 +13,12 @@ import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useToast } from "@/hooks/use-toast";
-import { products, type Product } from '@/lib/products';
+import { type Product } from '@/lib/products';
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
 
 export type CartItem = Product & { quantity: number };
 
@@ -33,6 +35,10 @@ type Transaction = {
 const TAX_RATE = 0.08; // 8% sales tax
 
 export default function BillingSystem() {
+  const firestore = useFirestore();
+  const productsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'products') : null, [firestore]);
+  const { data: products, isLoading: productsLoading } = useCollection<Product>(productsQuery);
+  
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountInput, setDiscountInput] = useState("");
   const [appliedDiscount, setAppliedDiscount] = useState({ type: 'percentage', value: 0 });
@@ -45,11 +51,13 @@ export default function BillingSystem() {
   const [manualQuantity, setManualQuantity] = useState(1);
 
   useEffect(() => {
-    // Set initial random index on client mount to avoid hydration mismatch
-    setRandomProductIndex(Math.floor(Math.random() * products.length));
-  }, []);
+    if (products && products.length > 0) {
+      setRandomProductIndex(Math.floor(Math.random() * products.length));
+    }
+  }, [products]);
 
   const handleScanProduct = () => {
+    if (!products || products.length === 0) return;
     const productToAdd = products[randomProductIndex];
     addToCart(productToAdd.id, 1);
     // Get a new random index for the next scan
@@ -57,6 +65,7 @@ export default function BillingSystem() {
   };
   
   const addToCart = (productId: string, quantity: number) => {
+    if (!products) return;
     const productToAdd = products.find(p => p.id === productId);
     if (!productToAdd) return;
 
@@ -271,11 +280,11 @@ export default function BillingSystem() {
               <div className="space-y-2">
                 <Label htmlFor="product-select">Product</Label>
                 <Select value={manualProductId || ""} onValueChange={setManualProductId}>
-                  <SelectTrigger id="product-select">
-                    <SelectValue placeholder="Select a product" />
+                  <SelectTrigger id="product-select" disabled={productsLoading}>
+                    <SelectValue placeholder={productsLoading ? "Loading products..." : "Select a product"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {products.map(product => (
+                    {products?.map(product => (
                       <SelectItem key={product.id} value={product.id}>
                         {product.name}
                       </SelectItem>
@@ -293,7 +302,7 @@ export default function BillingSystem() {
                   onChange={e => setManualQuantity(parseInt(e.target.value, 10) || 1)}
                 />
               </div>
-              <Button className="w-full" onClick={handleAddProductManually}>Add to Cart</Button>
+              <Button className="w-full" onClick={handleAddProductManually} disabled={productsLoading}>Add to Cart</Button>
             </CardContent>
           </Card>
 
@@ -303,7 +312,7 @@ export default function BillingSystem() {
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground mb-4">Click the button to simulate scanning a product barcode.</p>
-              <Button size="lg" className="w-full" onClick={handleScanProduct}>
+              <Button size="lg" className="w-full" onClick={handleScanProduct} disabled={productsLoading}>
                 Scan Product
               </Button>
             </CardContent>
@@ -336,7 +345,7 @@ export default function BillingSystem() {
               <div className="flex justify-between text-xl font-bold"><span>Total</span><span>${total.toFixed(2)}</span></div>
             </CardContent>
             <CardFooter>
-              <Button size="lg" className="w-full" onClick={() => setPaymentDialogOpen(true)}>Complete Sale</Button>
+              <Button size="lg" className="w-full" onClick={() => setPaymentDialogOpen(true)} disabled={cart.length === 0}>Complete Sale</Button>
             </CardFooter>
           </Card>
         </div>
@@ -368,5 +377,3 @@ export default function BillingSystem() {
     </>
   );
 }
-
-    

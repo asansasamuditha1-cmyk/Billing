@@ -13,6 +13,8 @@
  * - /registrationLogs/{registrationLogId}: A global collection for auditing all registration
  *   attempts. New logs can be created by any authenticated session (including anonymous),
  *   but they can only be read by administrators.
+ * - /products/{productId}: A global collection of products. Readable by all signed-in users,
+ *   but writable only by administrators.
  *
  * Key Security Decisions:
  * - User Enumeration Disabled: Listing documents in the top-level `/users` collection is
@@ -68,8 +70,8 @@ service cloud.firestore {
      */
     match /users/{userId} {
       allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.id == userId && request.resource.data.role == 'user';
+      allow list: if false; // Disallow listing all users for security
+      allow create: if isOwner(userId) && request.resource.data.id == userId && (request.resource.data.role == 'user' || request.resource.data.role == 'admin');
       allow update: if isOwner(userId) && isExistingDoc() && request.resource.data.id == resource.data.id && request.resource.data.role == resource.data.role;
       allow delete: if false;
 
@@ -101,9 +103,22 @@ service cloud.firestore {
     match /roles_admin/{userId} {
       allow get: if isSignedIn();
       allow list: if isSignedIn();
-      allow create: if false;
+      allow create: if false; // Should be managed server-side or during admin registration flow
       allow update: if false;
       allow delete: if false;
+    }
+    
+    /**
+     * @description Stores product information. Writable by admins, readable by all authenticated users.
+     * @path /products/{productId}
+     * @allow (get, list) Any authenticated user can view product information.
+     * @allow (create, update, delete) Only administrators can manage the product catalog.
+     * @principle Separates read and write access based on user role for product management.
+     */
+    match /products/{productId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     /**
