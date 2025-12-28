@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Receipt, ArrowLeft, Banknote, CreditCard, Smartphone } from 'lucide-react';
+import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Receipt, ArrowLeft, Banknote, CreditCard, Smartphone, Landmark, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase';
@@ -15,6 +15,9 @@ import { Badge } from '@/components/ui/badge';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 
 interface TransactionItem {
   id: string;
@@ -40,6 +43,7 @@ export default function TransactionAnalysisPage() {
   const auth = useAuth();
   const firestore = useFirestore();
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+  const [actualCashInDrawer, setActualCashInDrawer] = useState<number | null>(null);
 
   const transactionsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
@@ -88,7 +92,7 @@ export default function TransactionAnalysisPage() {
     const totalCashSales = cashTransactions.reduce((sum, tx) => sum + tx.total, 0);
     const totalCashTendered = cashTransactions.reduce((sum, tx) => sum + (tx.cashTendered || 0), 0);
     const totalChangeGiven = cashTransactions.reduce((sum, tx) => sum + (tx.changeDue || 0), 0);
-    const expectedCashInDrawer = totalCashTendered - totalChangeGiven;
+    const expectedCashInDrawer = totalCashSales;
 
 
     return {
@@ -99,6 +103,11 @@ export default function TransactionAnalysisPage() {
         expectedCashInDrawer
     }
   }, [transactions]);
+  
+  const cashDifference = useMemo(() => {
+    if (actualCashInDrawer === null || !analysis) return null;
+    return actualCashInDrawer - analysis.expectedCashInDrawer;
+  }, [actualCashInDrawer, analysis]);
 
 
   if (isUserLoading || !user) {
@@ -208,6 +217,7 @@ export default function TransactionAnalysisPage() {
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                             <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
+                            <Landmark className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
                             <div className="text-2xl font-bold">Rs.{analysis?.totalSales.toFixed(2) || '0.00'}</div>
@@ -216,6 +226,7 @@ export default function TransactionAnalysisPage() {
                      <Card>
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                             <CardTitle className="text-sm font-medium">Total Transactions</CardTitle>
+                            <Receipt className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
                             <div className="text-2xl font-bold">{analysis?.totalTransactions || 0}</div>
@@ -248,16 +259,55 @@ export default function TransactionAnalysisPage() {
                     <CardTitle>Cash Ledger</CardTitle>
                     <CardDescription>Summary of all cash transactions to balance the drawer.</CardDescription>
                 </CardHeader>
-                <CardContent>
-                    <div className="grid grid-cols-2 gap-4">
+                <CardContent className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="rounded-lg border p-4">
                             <p className="text-sm text-muted-foreground">Total Cash Sales</p>
                             <p className="text-2xl font-bold">Rs.{analysis?.totalCashSales.toFixed(2) || '0.00'}</p>
                         </div>
                         <div className="rounded-lg border p-4">
                             <p className="text-sm text-muted-foreground">Expected Cash in Drawer</p>
-                            <p className="text-2xl font-bold text-green-500">Rs.{analysis?.expectedCashInDrawer.toFixed(2) || '0.00'}</p>
+                            <p className="text-2xl font-bold text-primary">Rs.{analysis?.expectedCashInDrawer.toFixed(2) || '0.00'}</p>
                         </div>
+                    </div>
+                     <div className="space-y-4">
+                        <div>
+                          <Label htmlFor="actual-cash" className="text-base">Actual Cash in Drawer</Label>
+                          <Input
+                            id="actual-cash"
+                            type="number"
+                            placeholder="Enter counted cash amount"
+                            value={actualCashInDrawer ?? ''}
+                            onChange={(e) => setActualCashInDrawer(e.target.value ? parseFloat(e.target.value) : null)}
+                            className="mt-2 text-lg"
+                          />
+                        </div>
+
+                        {cashDifference !== null && (
+                          <div className={cn(
+                            "rounded-lg p-4 flex items-center justify-between",
+                            cashDifference === 0 ? "bg-green-100 dark:bg-green-900/50" : "bg-orange-100 dark:bg-orange-900/50"
+                          )}>
+                              <div>
+                                <p className={cn(
+                                  "text-sm font-medium",
+                                   cashDifference === 0 ? "text-green-800 dark:text-green-200" : "text-orange-800 dark:text-orange-200"
+                                )}>
+                                  {cashDifference === 0 ? "Ledger Balanced" : cashDifference > 0 ? "Surplus" : "Deficit"}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                   {cashDifference === 0 ? "Expected and actual cash match." : "Difference between expected and actual cash."}
+                                </p>
+                              </div>
+                              <p className={cn(
+                                "text-2xl font-bold",
+                                cashDifference === 0 ? "text-green-600 dark:text-green-400" :
+                                cashDifference > 0 ? "text-green-600 dark:text-green-400" : "text-destructive"
+                              )}>
+                                 {cashDifference >= 0 ? `+Rs.${cashDifference.toFixed(2)}` : `-Rs.${Math.abs(cashDifference).toFixed(2)}`}
+                              </p>
+                          </div>
+                        )}
                     </div>
                 </CardContent>
             </Card>
@@ -271,7 +321,7 @@ export default function TransactionAnalysisPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Date</TableHead>
+                      <TableHead className='hidden md:table-cell'>Date</TableHead>
                       <TableHead>User ID</TableHead>
                       <TableHead>Items</TableHead>
                       <TableHead>Payment</TableHead>

@@ -112,7 +112,16 @@ export default function AdminDashboardPage() {
 
     try {
       const productRef = doc(firestore, 'products', data.barcode);
-      const randomImage = PlaceHolderImages[Math.floor(Math.random() * PlaceHolderImages.length)];
+
+      // Find a relevant placeholder image, or fall back to a truly random one
+      const productNameLower = data.name.toLowerCase();
+      let randomImage = PlaceHolderImages.find(img => 
+        productNameLower.includes(img.imageHint.split(' ')[0])
+      );
+      
+      if (!randomImage) {
+        randomImage = PlaceHolderImages[Math.floor(Math.random() * PlaceHolderImages.length)];
+      }
       
       const productData = {
         id: data.barcode,
