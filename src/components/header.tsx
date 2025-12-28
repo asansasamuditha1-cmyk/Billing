@@ -1,5 +1,5 @@
 'use client';
-import { ShoppingBasket, LogOut, User as UserIcon, Languages, Settings } from 'lucide-react';
+import { ShoppingBasket, LogOut, User as UserIcon, Languages, Settings, LayoutDashboard } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth, useUser } from '@/firebase';
 import { signOut } from 'firebase/auth';
