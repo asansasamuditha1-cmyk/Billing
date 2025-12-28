@@ -49,8 +49,8 @@ service cloud.firestore {
      */
     match /products/{productId} {
       allow get, list: if isSignedIn();
-      // Allow signed-in users (cashiers) to update stock, admins to update anything.
-      allow update: if isSignedIn();
+      // Allow signed-in users to update stock, admins to update anything.
+      allow update: if (isAdmin() || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock'])));
       allow create, delete: if isAdmin();
     }
 
