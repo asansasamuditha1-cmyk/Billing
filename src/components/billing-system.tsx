@@ -36,12 +36,9 @@ type Transaction = {
   changeDue?: number;
 };
 
-// Define BarcodeDetector type if it's not available in the default TS lib
-declare global {
-  interface Window {
-    BarcodeDetector: any;
-  }
-}
+// Placeholder for a barcode scanning library.
+// To make this work, you would need to add a library like 'html5-qrcode'.
+// E.g., import { Html5QrcodeScanner } from 'html5-qrcode';
 
 
 export default function BillingSystem() {
@@ -63,12 +60,12 @@ export default function BillingSystem() {
   const [manualQuantity, setManualQuantity] = useState(1);
   const [barcodeInputValue, setBarcodeInputValue] = useState('');
   const [isCameraScannerOpen, setCameraScannerOpen] = useState(false);
-  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
-  const [isBarcodeDetectorSupported, setBarcodeDetectorSupported] = useState(true);
-  const videoRef = useRef<HTMLVideoElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
-  const animationFrameId = useRef<number>();
-  const [barcodeDetector, setBarcodeDetector] = useState<any>(null);
+  
+  // This state is no longer needed with a library-based approach.
+  // const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  // const videoRef = useRef<HTMLVideoElement>(null);
+  // const animationFrameId = useRef<number>();
 
   const selectedProductInfo = useMemo(() => {
     if (!manualProductId || !products) return null;
@@ -88,87 +85,28 @@ export default function BillingSystem() {
     return selectedProductInfo.stock;
   }, [selectedProductInfo]);
 
-  useEffect(() => {
-    if ('BarcodeDetector' in window) {
-      setBarcodeDetector(new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'] }));
-    } else {
-      setBarcodeDetectorSupported(false);
-    }
-  }, []);
-
-  const detectBarcode = async () => {
-    if (videoRef.current && videoRef.current.readyState === 4 && barcodeDetector) {
-      try {
-        const barcodes = await barcodeDetector.detect(videoRef.current);
-        if (barcodes.length > 0) {
-          const barcodeValue = barcodes[0].rawValue;
-          if (addToCart(barcodeValue, 1)) {
-            setCameraScannerOpen(false); // Close dialog on successful scan
-          }
-        }
-      } catch (error) {
-        console.error('Barcode detection failed:', error);
-      }
-    }
-    // Continue scanning
-    if (isCameraScannerOpen) {
-       animationFrameId.current = requestAnimationFrame(detectBarcode);
-    }
-  };
-
+  // Barcode scanning logic will be initialized within this useEffect when the dialog opens.
   useEffect(() => {
     if (isCameraScannerOpen) {
-      const getCameraPermission = async () => {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-          setHasCameraPermission(true);
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-          }
-        } catch (error) {
-          console.error('Error accessing camera:', error);
-          setHasCameraPermission(false);
-          toast({
-            variant: 'destructive',
-            title: 'Camera Access Denied',
-            description: 'Please enable camera permissions in your browser settings to use this feature.',
-          });
-        }
-      };
-      getCameraPermission();
-    } else {
-      // Stop camera stream and scanning when dialog is closed
-      if (videoRef.current && videoRef.current.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getTracks().forEach(track => track.stop());
-        videoRef.current.srcObject = null;
-      }
-       if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current);
-      }
+      // In a real implementation with html5-qrcode, you would initialize the scanner here.
+      // For example:
+      // const scanner = new Html5QrcodeScanner('barcode-scanner-container', { fps: 10, qrbox: 250 }, false);
+      // const onScanSuccess = (decodedText: string) => {
+      //   if (addToCart(decodedText, 1)) {
+      //     scanner.clear();
+      //     setCameraScannerOpen(false);
+      //   }
+      // };
+      // scanner.render(onScanSuccess, undefined);
+      // return () => {
+      //   scanner.clear();
+      // };
     }
-
-    return () => {
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current);
-      }
-    };
-  }, [isCameraScannerOpen, toast]);
-
-  useEffect(() => {
-    if (isCameraScannerOpen && hasCameraPermission && barcodeDetector) {
-      detectBarcode();
-    }
-     return () => {
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current);
-      }
-    };
-  }, [isCameraScannerOpen, hasCameraPermission, barcodeDetector]);
+  }, [isCameraScannerOpen]);
 
 
   const addToCart = (productId: string, quantity: number) => {
-    if (!products) return;
+    if (!products) return false;
     const productToAdd = products.find(p => p.id === productId);
     if (!productToAdd) {
         toast({ title: "Product not found", variant: "destructive" });
@@ -621,35 +559,19 @@ export default function BillingSystem() {
             <DialogHeader>
                 <DialogTitle>Scan Barcode</DialogTitle>
                 <DialogDescription>
-                    Point your camera at a product barcode.
+                    Point your camera at a product barcode. The scanner will appear below.
                 </DialogDescription>
             </DialogHeader>
-            <div className="relative w-full aspect-video bg-black rounded-md overflow-hidden">
-                <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
-                {hasCameraPermission === false && (
-                    <div className="absolute inset-0 flex items-center justify-center p-4">
-                        <Alert variant="destructive">
-                            <AlertTitle>Camera Access Denied</AlertTitle>
-                            <AlertDescription>
-                                Please allow camera access in your browser settings to use this feature.
-                            </AlertDescription>
-                        </Alert>
-                    </div>
-                )}
-                 {hasCameraPermission === true && (
-                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                        <div className="w-3/4 h-1/2 border-4 border-dashed border-primary/50 rounded-lg" />
-                    </div>
-                )}
+            <div id="barcode-scanner-container" className="relative w-full pt-[75%] bg-black rounded-md overflow-hidden">
+               {/* The barcode scanner library will mount its UI here. */}
             </div>
-             {!isBarcodeDetectorSupported && (
-                <Alert variant="destructive">
-                    <AlertTitle>Barcode Scanner Not Supported</AlertTitle>
-                    <AlertDescription>
-                        Your browser does not support the Barcode Detection API. Please use a different browser or the manual input field.
-                    </AlertDescription>
-                </Alert>
-             )}
+            <Alert variant="default" className="mt-4">
+              <Info className="h-4 w-4" />
+              <AlertTitle>Feature Not Fully Implemented</AlertTitle>
+              <AlertDescription>
+                To complete the camera scanning feature, a third-party library needs to be added. Please ask the developer to install `html5-qrcode`.
+              </AlertDescription>
+            </Alert>
         </DialogContent>
       </Dialog>
 
@@ -734,3 +656,5 @@ export default function BillingSystem() {
     </>
   );
 }
+
+    
