@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import {
   Barcode, PlusCircle, MinusCircle, Trash2, X, TicketPercent,
-  Banknote, CreditCard, Smartphone, Printer, RotateCw, ShoppingCart, Info, ShoppingBag, Download, Coins, Package
+  Banknote, CreditCard, Smartphone, Printer, RotateCw, ShoppingCart, Info, ShoppingBag, Download, Coins, Package, Camera
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { useCollection, useFirestore, useMemoFirebase, useUser, addDocumentNonBlocking } from '@/firebase';
 import { collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { Alert, AlertTitle, AlertDescription } from './ui/alert';
 
 export type CartItem = Product & { quantity: number };
 
@@ -52,6 +53,10 @@ export default function BillingSystem() {
   const { toast } = useToast();
   const [manualProductId, setManualProductId] = useState<string | null>(null);
   const [manualQuantity, setManualQuantity] = useState(1);
+  const [barcodeInputValue, setBarcodeInputValue] = useState('');
+  const [isCameraScannerOpen, setCameraScannerOpen] = useState(false);
+  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
 
   const selectedProductInfo = useMemo(() => {
@@ -62,7 +67,7 @@ export default function BillingSystem() {
   const remainingStock = useMemo(() => {
     if (!selectedProductInfo) return null;
     const itemInCart = cart.find(item => item.id === selectedProductInfo.id);
-    const dbStock = selectedProductInfo.stock; // This is the real-time stock from Firestore
+    const dbStock = selectedProductInfo.stock;
     const cartQuantity = itemInCart?.quantity || 0;
     return dbStock - cartQuantity;
   }, [selectedProductInfo, cart]);
@@ -72,13 +77,43 @@ export default function BillingSystem() {
     return selectedProductInfo.stock;
   }, [selectedProductInfo]);
 
+  useEffect(() => {
+    if (isCameraScannerOpen) {
+      const getCameraPermission = async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+          setHasCameraPermission(true);
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+          }
+        } catch (error) {
+          console.error('Error accessing camera:', error);
+          setHasCameraPermission(false);
+          toast({
+            variant: 'destructive',
+            title: 'Camera Access Denied',
+            description: 'Please enable camera permissions in your browser settings to use this feature.',
+          });
+        }
+      };
+      getCameraPermission();
+    } else {
+      // Stop camera stream when dialog is closed
+      if (videoRef.current && videoRef.current.srcObject) {
+        const stream = videoRef.current.srcObject as MediaStream;
+        stream.getTracks().forEach(track => track.stop());
+        videoRef.current.srcObject = null;
+      }
+    }
+  }, [isCameraScannerOpen, toast]);
+
 
   const addToCart = (productId: string, quantity: number) => {
     if (!products) return;
     const productToAdd = products.find(p => p.id === productId);
     if (!productToAdd) {
         toast({ title: "Product not found", variant: "destructive" });
-        return;
+        return false;
     }
 
     const existingItem = cart.find(item => item.id === productId);
@@ -91,7 +126,7 @@ export default function BillingSystem() {
             description: `Only ${productToAdd.stock} ${productToAdd.unit} of ${productToAdd.name} available.`,
             variant: "destructive",
         });
-        return;
+        return false;
     }
 
     if (existingItem) {
@@ -106,18 +141,15 @@ export default function BillingSystem() {
         title: "Item Added",
         description: `${quantity} ${productToAdd.unit} of ${productToAdd.name} has been added to the cart.`,
     });
+    return true;
   };
 
-  const handleScanProduct = () => {
-    if (!products || products.length === 0) return;
-    // In a real scenario, this would come from a barcode scanner
-    const availableProducts = products.filter(p => p.stock > 0);
-    if(availableProducts.length === 0) {
-      toast({ title: "All products are out of stock", variant: "destructive" });
-      return;
+  const handleBarcodeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!barcodeInputValue) return;
+    if (addToCart(barcodeInputValue, 1)) {
+        setBarcodeInputValue('');
     }
-    const randomProduct = availableProducts[Math.floor(Math.random() * availableProducts.length)];
-    addToCart(randomProduct.id, 1);
   };
 
 
@@ -139,8 +171,6 @@ export default function BillingSystem() {
       return;
     }
     addToCart(manualProductId, manualQuantity);
-    // Don't reset selection so user can see stock updates
-    // setManualProductId(null); 
     setManualQuantity(1);
   };
 
@@ -185,7 +215,7 @@ export default function BillingSystem() {
     if (appliedDiscount.type === 'percentage') {
       return subtotal * (appliedDiscount.value / 100);
     }
-    return 0; // Fixed amount not implemented in this version
+    return 0;
   }, [subtotal, appliedDiscount]);
 
   const total = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
@@ -221,10 +251,9 @@ export default function BillingSystem() {
 
     if(method === 'cash'){
         setPaymentMethod('cash');
-        return; // Don't close dialog, wait for cash tendered input
+        return;
     }
     
-    // For other methods, process immediately
     await finalizeTransaction(method);
   };
   
@@ -236,7 +265,6 @@ export default function BillingSystem() {
         return;
     }
 
-    // Final stock check before committing transaction
     for (const item of cart) {
         const liveProduct = products.find(p => p.id === item.id);
         if (!liveProduct || item.quantity > liveProduct.stock) {
@@ -266,11 +294,9 @@ export default function BillingSystem() {
       })
     };
     
-    // Save transaction to Firestore
     const transactionsRef = collection(firestore, 'transactions');
     addDocumentNonBlocking(transactionsRef, transactionData);
 
-    // Update stock for each product
     cart.forEach(item => {
         const productRef = doc(firestore, 'products', item.id);
         const productData = products.find(p => p.id === item.id);
@@ -393,7 +419,7 @@ export default function BillingSystem() {
                 <div className="text-center text-muted-foreground py-16 flex flex-col items-center gap-4">
                   <Info className="w-12 h-12" />
                   <p className="font-medium">Your cart is empty</p>
-                  <p className="text-sm">Click "Scan Product" or add an item manually.</p>
+                  <p className="text-sm">Use the scanner or add an item manually to begin.</p>
                 </div>
               ) : (
                 <ScrollArea className="h-[calc(100vh-22rem)]">
@@ -426,6 +452,29 @@ export default function BillingSystem() {
         <div className="lg:col-span-2 space-y-6">
           <Card>
             <CardHeader>
+                <CardTitle className="flex items-center gap-2"><Barcode /> Scan Item</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+                <form onSubmit={handleBarcodeSubmit}>
+                    <Label htmlFor="barcode-input">Barcode Scanner Input</Label>
+                    <Input 
+                        id="barcode-input"
+                        placeholder="Scan or type barcode..."
+                        value={barcodeInputValue}
+                        onChange={(e) => setBarcodeInputValue(e.target.value)}
+                        disabled={productsLoading}
+                        autoFocus
+                    />
+                </form>
+                <p className="text-center text-xs text-muted-foreground">OR</p>
+                <Button variant="outline" className="w-full" onClick={() => setCameraScannerOpen(true)}>
+                    <Camera className="mr-2" /> Use Camera
+                </Button>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
               <CardTitle className="flex items-center gap-2"><ShoppingBag /> Manual Entry</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -445,10 +494,10 @@ export default function BillingSystem() {
                 </Select>
               </div>
               
-              {availableStockForSelection !== null && (
+              {remainingStock !== null && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Package className="h-4 w-4" />
-                    <span>{availableStockForSelection} {selectedProductInfo?.unit} available in total</span>
+                    <span>{remainingStock} {selectedProductInfo?.unit} remaining</span>
                 </div>
               )}
 
@@ -473,18 +522,6 @@ export default function BillingSystem() {
                 </div>
               </div>
               <Button className="w-full" onClick={handleAddProductManually} disabled={productsLoading || !manualProductId}>Add to Cart</Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Barcode /> Scan Item</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground mb-4">Click the button to simulate scanning a product barcode.</p>
-              <Button size="lg" className="w-full" onClick={handleScanProduct} disabled={productsLoading}>
-                Scan Product
-              </Button>
             </CardContent>
           </Card>
           
@@ -519,6 +556,38 @@ export default function BillingSystem() {
           </Card>
         </div>
       </div>
+
+      <Dialog open={isCameraScannerOpen} onOpenChange={setCameraScannerOpen}>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>Scan Barcode</DialogTitle>
+                <DialogDescription>
+                    Point your camera at a product barcode.
+                </DialogDescription>
+            </DialogHeader>
+            <div className="relative w-full aspect-video bg-black rounded-md overflow-hidden">
+                <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
+                {hasCameraPermission === false && (
+                    <div className="absolute inset-0 flex items-center justify-center p-4">
+                        <Alert variant="destructive">
+                            <AlertTitle>Camera Access Denied</AlertTitle>
+                            <AlertDescription>
+                                Please allow camera access in your browser settings to use this feature.
+                            </AlertDescription>
+                        </Alert>
+                    </div>
+                )}
+                 {hasCameraPermission === true && (
+                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                        <div className="w-3/4 h-1/2 border-4 border-dashed border-primary/50 rounded-lg" />
+                    </div>
+                )}
+            </div>
+             <p className="text-xs text-muted-foreground text-center">
+                Note: Barcode detection logic is not fully implemented. This is a visual placeholder.
+            </p>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={isPaymentDialogOpen} onOpenChange={(isOpen) => {
         if (!isOpen) {
