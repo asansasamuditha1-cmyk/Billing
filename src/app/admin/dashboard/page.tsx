@@ -31,6 +31,16 @@ const productSchema = z.object({
 
 type ProductFormValues = z.infer<typeof productSchema>;
 
+interface RegistrationLog {
+  id: string;
+  registrationTime: {
+    toDate: () => Date;
+  };
+  successful: boolean;
+  userAgent: string;
+  // Add other potential fields from your logs
+}
+
 export default function AdminDashboardPage() {
   const { user, isUserLoading } = useUser();
   const router = useRouter();
@@ -39,6 +49,7 @@ export default function AdminDashboardPage() {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [logToDelete, setLogToDelete] = useState<RegistrationLog | null>(null);
 
   const { register, handleSubmit, reset, formState: { errors } } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
@@ -54,7 +65,7 @@ export default function AdminDashboardPage() {
     return query(collection(firestore, 'products'), orderBy('name'));
   }, [firestore]);
 
-  const { data: registrationLogs, isLoading: logsLoading } = useCollection(registrationLogsQuery);
+  const { data: registrationLogs, isLoading: logsLoading } = useCollection<RegistrationLog>(registrationLogsQuery);
   const { data: products, isLoading: productsLoading } = useCollection<Product>(productsQuery);
   
   const totalUsers = 'N/A';
@@ -140,6 +151,21 @@ export default function AdminDashboardPage() {
     });
 
     setProductToDelete(null); // Close the dialog
+  };
+
+  const handleDeleteLog = () => {
+    if (!logToDelete || !firestore) return;
+
+    const logRef = doc(firestore, 'registrationLogs', logToDelete.id);
+    deleteDocumentNonBlocking(logRef);
+
+    toast({
+      title: "Log Deleted",
+      description: `The registration log has been removed.`,
+      variant: "destructive",
+    });
+
+    setLogToDelete(null); // Close the dialog
   };
 
   if (isUserLoading || !user) {
@@ -311,11 +337,12 @@ export default function AdminDashboardPage() {
                       <TableHead>Time</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className='hidden md:table-cell'>User Agent</TableHead>
+                      <TableHead className="text-center">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {logsLoading ? (
-                      <TableRow><TableCell colSpan={3} className="text-center">Loading logs...</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={4} className="text-center">Loading logs...</TableCell></TableRow>
                     ) : registrationLogs && registrationLogs.length > 0 ? (
                       registrationLogs?.map(log => (
                         <TableRow key={log.id}>
@@ -327,10 +354,15 @@ export default function AdminDashboardPage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="truncate max-w-xs hidden md:table-cell">{log.userAgent}</TableCell>
+                           <TableCell className="text-center">
+                            <Button variant="ghost" size="icon" className="text-destructive/70 hover:text-destructive" onClick={() => setLogToDelete(log)}>
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </TableCell>
                         </TableRow>
                       ))
                     ) : (
-                       <TableRow><TableCell colSpan={3} className="text-center">No registration logs found.</TableCell></TableRow>
+                       <TableRow><TableCell colSpan={4} className="text-center">No registration logs found.</TableCell></TableRow>
                     )}
                   </TableBody>
                 </Table>
@@ -354,6 +386,23 @@ export default function AdminDashboardPage() {
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => setProductToDelete(null)}>Cancel</AlertDialogCancel>
           <AlertDialogAction onClick={handleDeleteProduct} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <AlertDialog open={!!logToDelete} onOpenChange={(isOpen) => !isOpen && setLogToDelete(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This action cannot be undone. This will permanently delete this registration log.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => setLogToDelete(null)}>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={handleDeleteLog} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
             Delete
           </AlertDialogAction>
         </AlertDialogFooter>

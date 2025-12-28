@@ -131,8 +131,9 @@ service cloud.firestore {
      * @path /registrationLogs/{registrationLogId}
      * @allow (create) Any authenticated session (including anonymous) creating a registration log entry.
      * @allow (get, list) An administrator reading the registration logs for auditing purposes.
+     * @allow (delete) An administrator can delete registration logs.
      * @deny (get, list) A non-admin user trying to read any registration logs.
-     * @deny (update, delete) Any user trying to modify or delete registration logs.
+     * @deny (update) Any user trying to modify registration logs.
      * @principle Provides a secure, append-only audit trail for registrations, readable only by administrators.
      */
     match /registrationLogs/{registrationLogId} {
@@ -140,7 +141,7 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isSignedIn();
       allow update: if false;
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
   }
 }
