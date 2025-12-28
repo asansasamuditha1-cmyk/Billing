@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Image from 'next/image';
 import {
   Barcode, PlusCircle, MinusCircle, Trash2, X, TicketPercent,
-  Banknote, CreditCard, Smartphone, Printer, RotateCw, ShoppingCart, Info, ShoppingBag
+  Banknote, CreditCard, Smartphone, Printer, RotateCw, ShoppingCart, Info, ShoppingBag, Download
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -184,45 +184,52 @@ export default function BillingSystem() {
     setView('billing');
     setLastTransaction(null);
   };
+  
+  const handlePrint = () => {
+    window.print();
+  };
 
   if (view === 'receipt' && lastTransaction) {
     return (
-      <Card className="max-w-md mx-auto my-8 printable-receipt animate-in fade-in-50">
-        <CardHeader>
-          <CardTitle className="text-center text-2xl font-bold text-primary">Receipt</CardTitle>
-          <p className="text-center text-sm text-muted-foreground">{lastTransaction.date}</p>
-        </CardHeader>
-        <CardContent className="px-4">
-          <p className="text-center font-semibold mb-4">SwiftPay Checkout</p>
-          <Separator className="my-2" />
-          <ScrollArea className="h-48">
-            {lastTransaction.items.map(item => (
-              <div key={item.id} className="flex justify-between items-center py-1 text-sm">
-                <div>
-                  <p className="font-medium">{item.name}</p>
-                  <p className="text-muted-foreground">{item.quantity} x Rs.{item.price.toFixed(2)}</p>
+      <div className="printable-area">
+        <Card className="max-w-md mx-auto my-8 printable-receipt">
+          <CardHeader>
+            <CardTitle className="text-center text-2xl font-bold text-primary">Receipt</CardTitle>
+            <p className="text-center text-sm text-muted-foreground">{lastTransaction.date}</p>
+          </CardHeader>
+          <CardContent className="px-4">
+            <p className="text-center font-semibold mb-4">SwiftPay Checkout</p>
+            <Separator className="my-2" />
+            <ScrollArea className="h-48">
+              {lastTransaction.items.map(item => (
+                <div key={item.id} className="flex justify-between items-center py-1 text-sm">
+                  <div>
+                    <p className="font-medium">{item.name}</p>
+                    <p className="text-muted-foreground">{item.quantity} x Rs.{item.price.toFixed(2)}</p>
+                  </div>
+                  <p>Rs.{(item.quantity * item.price).toFixed(2)}</p>
                 </div>
-                <p>Rs.{(item.quantity * item.price).toFixed(2)}</p>
-              </div>
-            ))}
-          </ScrollArea>
-          <Separator className="my-2" />
-          <div className="space-y-1 text-sm">
-            <div className="flex justify-between"><span>Subtotal</span><span>Rs.{lastTransaction.subtotal.toFixed(2)}</span></div>
-            {lastTransaction.discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount</span><span>-Rs.{lastTransaction.discountAmount.toFixed(2)}</span></div>}
-            <div className="flex justify-between"><span>Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span>Rs.{lastTransaction.taxAmount.toFixed(2)}</span></div>
-          </div>
-          <Separator className="my-2" />
-          <div className="flex justify-between font-bold text-lg"><span>Total</span><span>Rs.{lastTransaction.total.toFixed(2)}</span></div>
-          <Separator className="my-2" />
-          <p className="text-center text-sm">Paid with: {lastTransaction.paymentMethod}</p>
-          <p className="text-center text-xs mt-4">Thank you for shopping with us!</p>
-        </CardContent>
-        <CardFooter className="flex justify-center gap-2 p-4 no-print">
-          <Button onClick={() => window.print()}><Printer className="mr-2" /> Print</Button>
-          <Button variant="outline" onClick={handleNewSale}><RotateCw className="mr-2" /> New Sale</Button>
-        </CardFooter>
-      </Card>
+              ))}
+            </ScrollArea>
+            <Separator className="my-2" />
+            <div className="space-y-1 text-sm">
+              <div className="flex justify-between"><span>Subtotal</span><span>Rs.{lastTransaction.subtotal.toFixed(2)}</span></div>
+              {lastTransaction.discountAmount > 0 && <div className="flex justify-between text-green-400"><span>Discount</span><span>-Rs.{lastTransaction.discountAmount.toFixed(2)}</span></div>}
+              <div className="flex justify-between"><span>Tax ({(TAX_RATE * 100).toFixed(0)}%)</span><span>Rs.{lastTransaction.taxAmount.toFixed(2)}</span></div>
+            </div>
+            <Separator className="my-2" />
+            <div className="flex justify-between font-bold text-lg"><span>Total</span><span>Rs.{lastTransaction.total.toFixed(2)}</span></div>
+            <Separator className="my-2" />
+            <p className="text-center text-sm">Paid with: {lastTransaction.paymentMethod}</p>
+            <p className="text-center text-xs mt-4">Thank you for shopping with us!</p>
+          </CardContent>
+          <CardFooter className="flex justify-center gap-2 p-4 no-print">
+            <Button onClick={handlePrint}><Printer className="mr-2" /> Print</Button>
+            <Button onClick={handlePrint}><Download className="mr-2" /> Save as PDF</Button>
+            <Button variant="outline" onClick={handleNewSale}><RotateCw className="mr-2" /> New Sale</Button>
+          </CardFooter>
+        </Card>
+      </div>
     );
   }
 

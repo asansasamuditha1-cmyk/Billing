@@ -25,7 +25,7 @@ export default function Home() {
   // The dashboard pages will handle redirection for admins or other roles.
   if (isUserLoading || !user) {
     return (
-      <div className="flex h-screen items-center justify-center">
+      <div className="flex h-screen items-center justify-center no-print">
         <div>Loading...</div>
       </div>
     );
@@ -35,7 +35,7 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Header />
-      <main className="px-4 py-6 sm:px-6 lg:px-8">
+      <main className="px-4 py-6 sm:px-6 lg:px-8 no-print">
         <BillingSystem />
       </main>
     </div>
