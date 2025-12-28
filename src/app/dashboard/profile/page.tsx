@@ -1,28 +1,25 @@
 
 'use client';
-import { useState, useRef, ChangeEvent } from 'react';
-import Image from 'next/image';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile } from 'firebase/auth';
-import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth, useStorage } from '@/firebase';
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
+import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
 import { doc } from 'firebase/firestore';
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
 
 import Header from '@/components/header';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Barcode, History, User as UserIcon, LogOut, LayoutDashboard, UploadCloud } from 'lucide-react';
+import { Barcode, History, User as UserIcon, LogOut, LayoutDashboard } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { signOut } from 'firebase/auth';
-import { Progress } from '@/components/ui/progress';
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, { message: 'Current password is required.' }),
@@ -40,14 +37,9 @@ export default function ProfilePage() {
   const router = useRouter();
   const auth = useAuth();
   const firestore = useFirestore();
-  const storage = useStorage();
   const { toast } = useToast();
   
   const [isPasswordLoading, setPasswordLoading] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const userDocQuery = useMemoFirebase(() => {
     if (!firestore || !user) return null;
@@ -59,53 +51,6 @@ export default function ProfilePage() {
   const { register, handleSubmit, reset, formState: { errors } } = useForm<PasswordFormValues>({
     resolver: zodResolver(passwordSchema),
   });
-
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setSelectedFile(file);
-      setPreviewUrl(URL.createObjectURL(file));
-    }
-  };
-
-  const handleUpload = () => {
-    if (!selectedFile || !user || !storage) return;
-
-    const storageRef = ref(storage, `profile-pictures/${user.uid}/${selectedFile.name}`);
-    const uploadTask = uploadBytesResumable(storageRef, selectedFile);
-
-    uploadTask.on(
-      'state_changed',
-      (snapshot) => {
-        const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-        setUploadProgress(progress);
-      },
-      (error) => {
-        console.error("Upload error:", error);
-        toast({
-          variant: 'destructive',
-          title: 'Upload Failed',
-          description: 'Could not upload your profile picture. Please try again.',
-        });
-        setUploadProgress(null);
-      },
-      () => {
-        getDownloadURL(uploadTask.snapshot.ref).then(async (downloadURL) => {
-          if (!user) return;
-          await updateProfile(user, { photoURL: downloadURL });
-          toast({
-            title: 'Success!',
-            description: 'Your profile picture has been updated.',
-          });
-          setUploadProgress(null);
-          setSelectedFile(null);
-          setPreviewUrl(null);
-          // Manually trigger a re-render or state update if needed, as auth state takes time to propagate
-          router.refresh(); 
-        });
-      }
-    );
-  };
 
   const handleLogout = async () => {
     if (auth) {
@@ -202,7 +147,7 @@ export default function ProfilePage() {
                     <div className="flex flex-col items-center space-y-4">
                         <div className="relative">
                             <Avatar className="h-32 w-32">
-                               <AvatarImage src={previewUrl || user.photoURL || undefined} />
+                               <AvatarImage src={user.photoURL || undefined} />
                                 <AvatarFallback className="text-4xl">{userData?.firstName?.charAt(0) || user.email?.charAt(0).toUpperCase()}</AvatarFallback>
                             </Avatar>
                         </div>
@@ -227,34 +172,6 @@ export default function ProfilePage() {
                         </div>
                      </div>
                   </CardContent>
-                  <CardFooter className="flex-col items-start gap-4">
-                      <div>
-                          <Label>Update Profile Picture</Label>
-                          <div className='flex gap-4 mt-2'>
-                              <Input
-                                  type="file"
-                                  ref={fileInputRef}
-                                  onChange={handleFileChange}
-                                  accept="image/png, image/jpeg"
-                                  className="hidden"
-                              />
-                              <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
-                                  <UploadCloud className="mr-2" /> Choose Image
-                              </Button>
-                              {selectedFile && (
-                                  <Button onClick={handleUpload} disabled={uploadProgress !== null}>
-                                      {uploadProgress !== null ? `Uploading...` : 'Save Picture'}
-                                  </Button>
-                              )}
-                          </div>
-                      </div>
-                      {uploadProgress !== null && (
-                          <div className="w-full">
-                              <Progress value={uploadProgress} className="w-full" />
-                              <p className="text-sm text-center mt-1">{Math.round(uploadProgress)}%</p>
-                          </div>
-                      )}
-                  </CardFooter>
                 </Card>
               </TabsContent>
               <TabsContent value="settings">
