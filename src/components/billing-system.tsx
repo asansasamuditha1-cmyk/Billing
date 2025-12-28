@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { useCollection, useFirestore, useMemoFirebase, useUser, addDocumentNonBlocking } from '@/firebase';
 import { collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { Alert, AlertTitle, AlertDescription } from './ui/alert';
+import { Html5QrcodeScanner, Html5Qrcode } from 'html5-qrcode';
 
 export type CartItem = Product & { quantity: number };
 
@@ -36,9 +37,7 @@ type Transaction = {
   changeDue?: number;
 };
 
-// Placeholder for a barcode scanning library.
-// To make this work, you would need to add a library like 'html5-qrcode'.
-// E.g., import { Html5QrcodeScanner } from 'html5-qrcode';
+const BARCODE_SCANNER_ID = "barcode-scanner-container";
 
 
 export default function BillingSystem() {
@@ -62,10 +61,6 @@ export default function BillingSystem() {
   const [isCameraScannerOpen, setCameraScannerOpen] = useState(false);
   const receiptRef = useRef<HTMLDivElement>(null);
   
-  // This state is no longer needed with a library-based approach.
-  // const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
-  // const videoRef = useRef<HTMLVideoElement>(null);
-  // const animationFrameId = useRef<number>();
 
   const selectedProductInfo = useMemo(() => {
     if (!manualProductId || !products) return null;
@@ -85,22 +80,44 @@ export default function BillingSystem() {
     return selectedProductInfo.stock;
   }, [selectedProductInfo]);
 
-  // Barcode scanning logic will be initialized within this useEffect when the dialog opens.
   useEffect(() => {
     if (isCameraScannerOpen) {
-      // In a real implementation with html5-qrcode, you would initialize the scanner here.
-      // For example:
-      // const scanner = new Html5QrcodeScanner('barcode-scanner-container', { fps: 10, qrbox: 250 }, false);
-      // const onScanSuccess = (decodedText: string) => {
-      //   if (addToCart(decodedText, 1)) {
-      //     scanner.clear();
-      //     setCameraScannerOpen(false);
-      //   }
-      // };
-      // scanner.render(onScanSuccess, undefined);
-      // return () => {
-      //   scanner.clear();
-      // };
+      const scanner = new Html5QrcodeScanner(
+        BARCODE_SCANNER_ID,
+        { fps: 10, qrbox: 250 },
+        /* verbose= */ false
+      );
+  
+      const onScanSuccess = (decodedText: string, decodedResult: any) => {
+        // handle the scanned code as you like, for example:
+        console.log(`Code matched = ${decodedText}`, decodedResult);
+        if (addToCart(decodedText, 1)) {
+           // Important: stop the scanner once a barcode is successfully scanned
+           scanner.clear().then(() => {
+              console.log("Scanner cleared successfully");
+              setCameraScannerOpen(false);
+           }).catch(error => {
+              console.error("Failed to clear scanner", error);
+           });
+        }
+      };
+  
+      const onScanFailure = (error: any) => {
+        // handle scan failure, usually better to ignore and keep scanning.
+        // console.warn(`Code scan error = ${error}`);
+      };
+  
+      scanner.render(onScanSuccess, onScanFailure);
+  
+      // Cleanup function to stop the scanner when the component unmounts or dialog closes
+      return () => {
+        // Check if scanner is still active before trying to clear
+        if (scanner && scanner.getState()) {
+          scanner.clear().catch(error => {
+            console.error("Failed to clear scanner on cleanup", error);
+          });
+        }
+      };
     }
   }, [isCameraScannerOpen]);
 
@@ -559,19 +576,12 @@ export default function BillingSystem() {
             <DialogHeader>
                 <DialogTitle>Scan Barcode</DialogTitle>
                 <DialogDescription>
-                    Point your camera at a product barcode. The scanner will appear below.
+                    Point your camera at a product barcode.
                 </DialogDescription>
             </DialogHeader>
-            <div id="barcode-scanner-container" className="relative w-full pt-[75%] bg-black rounded-md overflow-hidden">
+            <div id={BARCODE_SCANNER_ID} className="relative w-full aspect-square bg-black rounded-md overflow-hidden">
                {/* The barcode scanner library will mount its UI here. */}
             </div>
-            <Alert variant="default" className="mt-4">
-              <Info className="h-4 w-4" />
-              <AlertTitle>Feature Not Fully Implemented</AlertTitle>
-              <AlertDescription>
-                To complete the camera scanning feature, a third-party library needs to be added. Please ask the developer to install `html5-qrcode`.
-              </AlertDescription>
-            </Alert>
         </DialogContent>
       </Dialog>
 
@@ -656,5 +666,3 @@ export default function BillingSystem() {
     </>
   );
 }
-
-    
