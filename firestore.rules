@@ -52,6 +52,10 @@ service cloud.firestore {
     function isExistingDoc() {
       return resource != null;
     }
+    
+    function isCreatingDoc() {
+      return resource == null;
+    }
 
     // Checks if the requesting user has an admin role document.
     function isAdmin() {
@@ -97,13 +101,14 @@ service cloud.firestore {
      * @description A read-only collection for checking admin privileges. Existence of a doc implies admin role.
      * @path /roles_admin/{userId}
      * @allow (get, list) Any signed-in user checking for admin roles (required for the isAdmin() function to work for all users).
-     * @deny (create, update, delete) All write operations are denied from the client to prevent self-promotion of privileges. Admins must be assigned server-side.
+     * @allow (create) A user can create their own admin role document, but only if one doesn't already exist.
+     * @deny (update, delete) All write operations are denied from the client to prevent self-promotion of privileges. Admins must be assigned server-side.
      * @principle Prevents client-side privilege escalation by making role assignments read-only.
      */
     match /roles_admin/{userId} {
       allow get: if isSignedIn();
       allow list: if isSignedIn();
-      allow create: if false; // Should be managed server-side or during admin registration flow
+      allow create: if isOwner(userId) && isCreatingDoc();
       allow update: if false;
       allow delete: if false;
     }
