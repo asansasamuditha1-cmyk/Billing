@@ -449,7 +449,7 @@ export default function TransactionAnalysisPage() {
                     <CardTitle>All Transactions</CardTitle>
                     <CardDescription>A list of all transactions recorded in the system.</CardDescription>
                 </div>
-                <Button variant="outline" onClick={handleDownloadPdf}>
+                <Button variant="outline" onClick={handleDownloadPdf} className="no-print">
                     <Download className="mr-2 h-4 w-4" />
                     Download PDF
                 </Button>
@@ -460,7 +460,7 @@ export default function TransactionAnalysisPage() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className='hidden md:table-cell'>Date</TableHead>
+                        <TableHead>Date</TableHead>
                         <TableHead>User ID</TableHead>
                         <TableHead>Items</TableHead>
                         <TableHead>Payment</TableHead>
@@ -474,8 +474,8 @@ export default function TransactionAnalysisPage() {
                       ) : transactions && transactions.length > 0 ? (
                         transactions.map(tx => (
                           <TableRow key={tx.id}>
-                            <TableCell className="font-medium hidden md:table-cell">{tx.createdAt.toDate().toLocaleString()}</TableCell>
-                             <TableCell className="text-xs font-mono hidden sm:table-cell">{tx.userId}</TableCell>
+                            <TableCell className="font-medium">{tx.createdAt.toDate().toLocaleString()}</TableCell>
+                            <TableCell className="text-xs font-mono">{tx.userId}</TableCell>
                             <TableCell>{tx.items.length}</TableCell>
                             <TableCell>
                               <Badge variant="secondary">{tx.paymentMethod}</Badge>
