@@ -1,18 +1,21 @@
 'use client';
 import Header from '@/components/header';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Users, LogOut, LayoutDashboard, Barcode, LineChart } from 'lucide-react';
+import { Users, LogOut, LayoutDashboard, Barcode, LineChart, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase';
-import { collection, doc, getDoc, query, orderBy } from 'firebase/firestore';
+import { collection, doc, getDoc, query, orderBy, getDocs } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { useToast } from '@/hooks/use-toast';
+
 
 // Extend the user type to include Firestore timestamp types
 interface UserWithTimestamps extends Omit<FirebaseUserType, 'registrationDate' | 'lastLogin'> {
@@ -25,13 +28,15 @@ export default function UserManagementPage() {
   const router = useRouter();
   const auth = useAuth();
   const firestore = useFirestore();
+  const { toast } = useToast();
+  const [userToDelete, setUserToDelete] = useState<UserWithTimestamps | null>(null);
 
   const usersQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, 'users'), orderBy('registrationDate', 'desc'));
   }, [firestore]);
 
-  const { data: users, isLoading: usersLoading, error: usersError } = useCollection<UserWithTimestamps>(usersQuery);
+  const { data: users, isLoading: usersLoading, error: usersError, setData: setUsers } = useCollection<UserWithTimestamps>(usersQuery);
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -57,6 +62,54 @@ export default function UserManagementPage() {
       router.push('/admin/login');
     }
   };
+  
+  const handleDeleteUser = async () => {
+    if (!userToDelete || !firestore || !users) return;
+    
+    // Prevent admin from deleting themselves
+    if (userToDelete.id === user?.uid) {
+        toast({
+            title: "Cannot Delete Self",
+            description: "Administrators cannot delete their own account.",
+            variant: "destructive",
+        });
+        setUserToDelete(null);
+        return;
+    }
+
+    try {
+        // Delete user document from 'users' collection
+        const userDocRef = doc(firestore, 'users', userToDelete.id);
+        deleteDocumentNonBlocking(userDocRef);
+
+        // If the user is an admin, delete their role document
+        if (userToDelete.role === 'admin') {
+            const adminRoleRef = doc(firestore, 'roles_admin', userToDelete.id);
+            deleteDocumentNonBlocking(adminRoleRef);
+        }
+        
+        // This is an optimistic update. The UI will update before the data is actually deleted.
+        // The `useCollection` hook will eventually receive the update from Firestore and re-render.
+        setUsers(users.filter(u => u.id !== userToDelete.id));
+
+        toast({
+            title: "User Deleted",
+            description: `User ${userToDelete.email} has been deleted.`,
+            variant: "destructive"
+        });
+
+    } catch (error) {
+        console.error("Error deleting user:", error);
+        toast({
+            title: "Error",
+            description: "Failed to delete user. Please try again.",
+            variant: "destructive",
+        });
+    } finally {
+        setUserToDelete(null);
+    }
+  };
+
 
   if (isUserLoading || !user) {
     return (
@@ -67,6 +120,7 @@ export default function UserManagementPage() {
   }
 
   return (
+    <>
     <div className="min-h-screen bg-background text-foreground">
       <Header />
       <main className="container mx-auto px-4 py-8">
@@ -120,13 +174,14 @@ export default function UserManagementPage() {
                       <TableHead>Role</TableHead>
                       <TableHead>Last Login</TableHead>
                       <TableHead>Registered On</TableHead>
+                      <TableHead className="text-center">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {usersLoading ? (
-                      <TableRow><TableCell colSpan={5} className="text-center">Loading users...</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={6} className="text-center">Loading users...</TableCell></TableRow>
                     ) : usersError ? (
-                       <TableRow><TableCell colSpan={5} className="text-center text-destructive">Error loading users.</TableCell></TableRow>
+                       <TableRow><TableCell colSpan={6} className="text-center text-destructive">Error loading users.</TableCell></TableRow>
                     ) : users && users.length > 0 ? (
                       users.map(u => (
                         <TableRow key={u.id}>
@@ -137,10 +192,15 @@ export default function UserManagementPage() {
                           </TableCell>
                            <TableCell>{u.lastLogin ? u.lastLogin.toDate().toLocaleString() : 'Never'}</TableCell>
                           <TableCell>{u.registrationDate ? u.registrationDate.toDate().toLocaleString() : 'N/A'}</TableCell>
+                          <TableCell className="text-center">
+                            <Button variant="ghost" size="icon" className="text-destructive/70 hover:text-destructive" onClick={() => setUserToDelete(u)} disabled={u.id === user.uid}>
+                                <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </TableCell>
                         </TableRow>
                       ))
                     ) : (
-                      <TableRow><TableCell colSpan={5} className="text-center">No users found.</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={6} className="text-center">No users found.</TableCell></TableRow>
                     )}
                   </TableBody>
                 </Table>
@@ -150,5 +210,24 @@ export default function UserManagementPage() {
         </div>
       </main>
     </div>
+    
+    <AlertDialog open={!!userToDelete} onOpenChange={(isOpen) => !isOpen && setUserToDelete(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This action cannot be undone. This will permanently delete the user <span className="font-bold">{userToDelete?.email}</span> and all associated data from the database. This does not remove the user from Firebase Authentication.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => setUserToDelete(null)}>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={handleDeleteUser} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            Delete User
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    </>
   );
 }
