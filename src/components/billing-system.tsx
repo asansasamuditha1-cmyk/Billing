@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Image from 'next/image';
 import {
   Barcode, PlusCircle, MinusCircle, Trash2, X, TicketPercent,
-  Banknote, CreditCard, Smartphone, Printer, RotateCw, ShoppingCart, Info
+  Banknote, CreditCard, Smartphone, Printer, RotateCw, ShoppingCart, Info, ShoppingBag
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -15,6 +15,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { useToast } from "@/hooks/use-toast";
 import { products, type Product } from '@/lib/products';
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 
 export type CartItem = Product & { quantity: number };
 
@@ -39,6 +41,8 @@ export default function BillingSystem() {
   const [isPaymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const { toast } = useToast();
   const [randomProductIndex, setRandomProductIndex] = useState(0);
+  const [manualProductId, setManualProductId] = useState<string | null>(null);
+  const [manualQuantity, setManualQuantity] = useState(1);
 
   useEffect(() => {
     // Set initial random index on client mount to avoid hydration mismatch
@@ -47,22 +51,52 @@ export default function BillingSystem() {
 
   const handleScanProduct = () => {
     const productToAdd = products[randomProductIndex];
+    addToCart(productToAdd.id, 1);
+    // Get a new random index for the next scan
+    setRandomProductIndex(Math.floor(Math.random() * products.length));
+  };
+  
+  const addToCart = (productId: string, quantity: number) => {
+    const productToAdd = products.find(p => p.id === productId);
+    if (!productToAdd) return;
+
     setCart(prevCart => {
       const existingItem = prevCart.find(item => item.id === productToAdd.id);
       if (existingItem) {
         return prevCart.map(item =>
-          item.id === productToAdd.id ? { ...item, quantity: item.quantity + 1 } : item
+          item.id === productToAdd.id ? { ...item, quantity: item.quantity + quantity } : item
         );
       }
-      return [...prevCart, { ...productToAdd, quantity: 1 }];
+      return [...prevCart, { ...productToAdd, quantity }];
     });
-    // Get a new random index for the next scan
-    setRandomProductIndex(Math.floor(Math.random() * products.length));
     toast({
       title: "Item Added",
-      description: `${productToAdd.name} has been added to the cart.`,
+      description: `${quantity} x ${productToAdd.name} has been added to the cart.`,
     });
   };
+
+  const handleAddProductManually = () => {
+    if (!manualProductId) {
+      toast({
+        title: "No Product Selected",
+        description: "Please select a product to add.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (manualQuantity <= 0) {
+      toast({
+        title: "Invalid Quantity",
+        description: "Please enter a quantity greater than 0.",
+        variant: "destructive",
+      });
+      return;
+    }
+    addToCart(manualProductId, manualQuantity);
+    setManualProductId(null);
+    setManualQuantity(1);
+  };
+
 
   const updateQuantity = (productId: string, newQuantity: number) => {
     if (newQuantity <= 0) {
@@ -198,7 +232,7 @@ export default function BillingSystem() {
                 <div className="text-center text-muted-foreground py-16 flex flex-col items-center gap-4">
                   <Info className="w-12 h-12" />
                   <p className="font-medium">Your cart is empty</p>
-                  <p className="text-sm">Click "Scan Product" to add items to the bill.</p>
+                  <p className="text-sm">Click "Scan Product" or add an item manually.</p>
                 </div>
               ) : (
                 <ScrollArea className="h-[calc(100vh-22rem)]">
@@ -229,6 +263,40 @@ export default function BillingSystem() {
           </Card>
         </div>
         <div className="lg:col-span-2 space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><ShoppingBag /> Manual Entry</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="product-select">Product</Label>
+                <Select value={manualProductId || ""} onValueChange={setManualProductId}>
+                  <SelectTrigger id="product-select">
+                    <SelectValue placeholder="Select a product" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {products.map(product => (
+                      <SelectItem key={product.id} value={product.id}>
+                        {product.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="quantity-input">Quantity</Label>
+                <Input
+                  id="quantity-input"
+                  type="number"
+                  min="1"
+                  value={manualQuantity}
+                  onChange={e => setManualQuantity(parseInt(e.target.value, 10) || 1)}
+                />
+              </div>
+              <Button className="w-full" onClick={handleAddProductManually}>Add to Cart</Button>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Barcode /> Scan Item</CardTitle>
@@ -300,3 +368,5 @@ export default function BillingSystem() {
     </>
   );
 }
+
+    
