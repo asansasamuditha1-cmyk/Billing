@@ -72,7 +72,7 @@ export default function AdminLoginPage() {
       console.error('Admin Login Error:', error);
       let description = 'An unexpected error occurred. Please try again.';
       if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
-        description = 'Invalid email or password.';
+        description = 'Invalid email or password. Please check your credentials and try again.';
       } else if (error.message === 'auth/not-an-admin') {
         description = 'You do not have administrative privileges.';
       }
