@@ -88,7 +88,7 @@ export default function BillingSystem() {
     if (requestedTotalQuantity > productToAdd.stock) {
         toast({
             title: "Insufficient Stock",
-            description: `Only ${productToAdd.stock} units of ${productToAdd.name} available.`,
+            description: `Only ${productToAdd.stock} ${productToAdd.unit} of ${productToAdd.name} available.`,
             variant: "destructive",
         });
         return;
@@ -104,7 +104,7 @@ export default function BillingSystem() {
     
     toast({
         title: "Item Added",
-        description: `${quantity} x ${productToAdd.name} has been added to the cart.`,
+        description: `${quantity} ${productToAdd.unit} of ${productToAdd.name} has been added to the cart.`,
     });
   };
 
@@ -155,7 +155,7 @@ export default function BillingSystem() {
     if (newQuantity > productInfo.stock) {
       toast({
         title: "Insufficient Stock",
-        description: `Only ${productInfo.stock} units of ${productInfo.name} available.`,
+        description: `Only ${productInfo.stock} ${productInfo.unit} of ${productInfo.name} available.`,
         variant: "destructive",
       });
       return;
@@ -254,7 +254,7 @@ export default function BillingSystem() {
 
     const transactionData: Transaction = {
       userId: user.uid,
-      items: cart.map(item => ({ id: item.id, name: item.name, price: item.price, quantity: item.quantity, barcode: item.barcode, stock: item.stock, imageUrl: item.imageUrl, imageHint: item.imageHint })),
+      items: cart,
       subtotal,
       discountAmount,
       total,
@@ -339,7 +339,7 @@ export default function BillingSystem() {
                   <div key={item.id} className="flex justify-between items-center py-1 text-sm">
                     <div>
                       <p className="font-medium">{item.name}</p>
-                      <p className="text-muted-foreground">{item.quantity} x Rs.{item.price.toFixed(2)}</p>
+                      <p className="text-muted-foreground">{item.quantity} {item.unit} x Rs.{item.price.toFixed(2)}</p>
                     </div>
                     <p>Rs.{(item.quantity * item.price).toFixed(2)}</p>
                   </div>
@@ -406,11 +406,11 @@ export default function BillingSystem() {
                         </Avatar>
                         <div className="flex-1">
                           <p className="font-semibold">{item.name}</p>
-                          <p className="text-sm text-muted-foreground">Rs.{item.price.toFixed(2)}</p>
+                          <p className="text-sm text-muted-foreground">Rs.{item.price.toFixed(2)} / {item.unit}</p>
                         </div>
                         <div className="flex items-center gap-2">
                           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, item.quantity - 1)}><MinusCircle className="w-4 h-4" /></Button>
-                          <span className="font-medium w-4 text-center">{item.quantity}</span>
+                          <span className="font-medium w-6 text-center">{item.quantity}</span>
                           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, item.quantity + 1)}><PlusCircle className="w-4 h-4" /></Button>
                         </div>
                         <p className="font-semibold w-20 text-right">Rs.{(item.price * item.quantity).toFixed(2)}</p>
@@ -438,7 +438,7 @@ export default function BillingSystem() {
                   <SelectContent>
                     {products?.map(product => (
                       <SelectItem key={product.id} value={product.id} disabled={product.stock === 0}>
-                        {product.name} ({product.stock} left)
+                        {product.name} ({product.stock} {product.unit} left)
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -448,12 +448,12 @@ export default function BillingSystem() {
               {availableStockForSelection !== null && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Package className="h-4 w-4" />
-                    <span>{availableStockForSelection} units available in total</span>
+                    <span>{availableStockForSelection} {selectedProductInfo?.unit} available in total</span>
                 </div>
               )}
 
               <div className="space-y-2">
-                <Label htmlFor="quantity-input">Quantity</Label>
+                <Label htmlFor="quantity-input">Quantity {selectedProductInfo ? `(${selectedProductInfo.unit})` : ''}</Label>
                 <div className="flex items-center gap-2">
                   <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setManualQuantity(q => Math.max(1, q - 1))}>
                     <MinusCircle className="w-4 h-4" />
@@ -465,6 +465,7 @@ export default function BillingSystem() {
                     onChange={e => setManualQuantity(parseFloat(e.target.value) || 1)}
                     className="text-center"
                     min="1"
+                    step={selectedProductInfo?.unit === 'units' ? '1' : '0.1'}
                   />
                   <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setManualQuantity(q => q + 1)}>
                     <PlusCircle className="w-4 h-4" />

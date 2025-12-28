@@ -83,9 +83,14 @@
         "imageHint": {
             "type": "string",
             "description": "Hint for AI image generation."
+        },
+        "unit": {
+            "type": "string",
+            "description": "The unit of measurement for the product.",
+            "enum": ["units", "kg", "liters"]
         }
       },
-      "required": ["id", "name", "price", "stock", "barcode", "imageUrl", "imageHint"]
+      "required": ["id", "name", "price", "stock", "barcode", "imageUrl", "imageHint", "unit"]
     },
     "Transaction": {
       "title": "Transaction",

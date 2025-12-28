@@ -3,7 +3,7 @@ import Header from '@/components/header';
 import { useUser, useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import * as z from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
@@ -24,6 +24,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import type { Product } from '@/lib/products';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
 import { cn } from '@/lib/utils';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 
 const productSchema = z.object({
@@ -31,6 +32,7 @@ const productSchema = z.object({
   price: z.coerce.number().positive({ message: "Price must be a positive number." }),
   stock: z.coerce.number().int().min(0, { message: "Stock can't be negative." }),
   barcode: z.string().min(5, { message: "Barcode must be at least 5 characters." }),
+  unit: z.enum(['units', 'kg', 'liters'], { required_error: "Please select a unit." }),
 });
 
 const updateStockSchema = z.object({
@@ -69,7 +71,7 @@ export default function AdminDashboardPage() {
   const [cashLogToDelete, setCashLogToDelete] = useState<CashDrawerLog | null>(null);
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<ProductFormValues>({
+  const { control, register, handleSubmit, reset, formState: { errors } } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
   });
   
@@ -163,6 +165,7 @@ export default function AdminDashboardPage() {
         barcode: data.barcode,
         imageUrl: randomImage.imageUrl,
         imageHint: randomImage.imageHint,
+        unit: data.unit,
       };
 
       setDocumentNonBlocking(productRef, productData, { merge: true });
@@ -338,7 +341,7 @@ export default function AdminDashboardPage() {
                       {errors.barcode && <p className="text-sm text-destructive">{errors.barcode.message}</p>}
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="price">Price</Label>
                       <Input id="price" type="number" step="0.01" {...register('price')} disabled={isSubmitting} />
@@ -348,6 +351,26 @@ export default function AdminDashboardPage() {
                       <Label htmlFor="stock">Stock Quantity</Label>
                       <Input id="stock" type="number" {...register('stock')} disabled={isSubmitting} />
                       {errors.stock && <p className="text-sm text-destructive">{errors.stock.message}</p>}
+                    </div>
+                     <div className="space-y-2">
+                        <Label htmlFor="unit">Unit</Label>
+                        <Controller
+                          control={control}
+                          name="unit"
+                          render={({ field }) => (
+                            <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isSubmitting}>
+                              <SelectTrigger id="unit">
+                                <SelectValue placeholder="Select unit" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="units">Units</SelectItem>
+                                <SelectItem value="kg">Kilograms (kg)</SelectItem>
+                                <SelectItem value="liters">Liters (L)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          )}
+                        />
+                        {errors.unit && <p className="text-sm text-destructive">{errors.unit.message}</p>}
                     </div>
                   </div>
                 </CardContent>
@@ -432,7 +455,7 @@ export default function AdminDashboardPage() {
                           <TableCell className="font-medium">{product.name}</TableCell>
                           <TableCell>{product.barcode}</TableCell>
                           <TableCell className="text-right">Rs.{product.price.toFixed(2)}</TableCell>
-                          <TableCell className="text-right">{product.stock}</TableCell>
+                          <TableCell className="text-right">{product.stock} {product.unit}</TableCell>
                           <TableCell className="text-center space-x-2">
                              <Button variant="ghost" size="icon" className="text-blue-500/70 hover:text-blue-500" onClick={() => setProductToEdit(product)}>
                               <Edit className="h-4 w-4" />
