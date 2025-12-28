@@ -185,7 +185,7 @@ service cloud.firestore {
      */
     match /cashDrawerLogs/{logId} {
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow read, delete: if isAdmin();
+      allow get, list, delete: if isAdmin();
       allow update: if false;
     }
   }
