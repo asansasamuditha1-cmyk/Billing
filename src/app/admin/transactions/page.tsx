@@ -137,7 +137,7 @@ export default function TransactionAnalysisPage() {
   };
   
   const handleDownloadPdf = () => {
-    if (!transactions) {
+    if (!transactions || !analysis) {
       toast({
         title: 'No Transactions',
         description: 'There are no transactions to download.',
@@ -156,16 +156,24 @@ export default function TransactionAnalysisPage() {
     doc.setTextColor(100);
     doc.text(`Generated on: ${new Date().toLocaleString()}`, 14, 30);
 
+    const tableBody = transactions.map(tx => [
+      tx.createdAt.toDate().toLocaleString(),
+      tx.userId,
+      tx.items.length,
+      tx.paymentMethod,
+      `Rs.${tx.total.toFixed(2)}`,
+    ]);
+    
+    tableBody.push([
+        { content: 'Total Revenue', colSpan: 4, styles: { halign: 'right', fontStyle: 'bold' } },
+        { content: `Rs.${analysis.totalSales.toFixed(2)}`, styles: { fontStyle: 'bold' } }
+    ]);
+
+
     autoTable(doc, {
       startY: 35,
       head: [['Date', 'User ID', 'Items', 'Payment', 'Total']],
-      body: transactions.map(tx => [
-        tx.createdAt.toDate().toLocaleString(),
-        tx.userId,
-        tx.items.length,
-        tx.paymentMethod,
-        `Rs.${tx.total.toFixed(2)}`,
-      ]),
+      body: tableBody,
       headStyles: { fillColor: [41, 128, 185], textColor: 255 },
       styles: { cellPadding: 2, fontSize: 8 },
     });
@@ -468,7 +476,7 @@ export default function TransactionAnalysisPage() {
                     <CardTitle>All Transactions</CardTitle>
                     <CardDescription>A list of all transactions recorded in the system.</CardDescription>
                 </div>
-                <Button variant="outline" onClick={handleDownloadPdf} className="no-print">
+                <Button variant="outline" onClick={handleDownloadPdf}>
                     <Download className="mr-2 h-4 w-4" />
                     Download PDF
                 </Button>
@@ -482,7 +490,7 @@ export default function TransactionAnalysisPage() {
                       <TableHead>Items</TableHead>
                       <TableHead>Payment</TableHead>
                       <TableHead className="text-right">Total</TableHead>
-                      <TableHead className="text-center no-print">Action</TableHead>
+                      <TableHead className="text-center">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -498,7 +506,7 @@ export default function TransactionAnalysisPage() {
                             <Badge variant="secondary">{tx.paymentMethod}</Badge>
                           </TableCell>
                           <TableCell className="text-right font-mono">Rs.{tx.total.toFixed(2)}</TableCell>
-                          <TableCell className="text-center space-x-1 no-print">
+                          <TableCell className="text-center space-x-1">
                             <Button variant="ghost" size="icon" onClick={() => setSelectedTransaction(tx)}>
                                 <Receipt className="h-4 w-4"/>
                             </Button>
