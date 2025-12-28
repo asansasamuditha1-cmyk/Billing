@@ -19,7 +19,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
-import html2pdf from 'html2pdf.js';
 
 export type CartItem = Product & { quantity: number };
 
@@ -191,10 +190,13 @@ export default function BillingSystem() {
     window.print();
   };
   
-  const handleSaveAsPdf = () => {
+ const handleSaveAsPdf = async () => {
     const element = receiptRef.current;
     if (!element) return;
     
+    // Dynamically import html2pdf
+    const html2pdf = (await import('html2pdf.js')).default;
+
     const options = {
       margin:       0.5,
       filename:     `receipt-${Date.now()}.pdf`,
