@@ -127,7 +127,7 @@ service cloud.firestore {
     match /products/{productId} {
       allow get: if isSignedIn();
       allow list: if isSignedIn();
-      allow write: if isAdmin() || isOwner(request.resource.data.userId); // Also allow updates by owner (for stock)
+      allow write: if isAdmin() || (resource != null && isOwner(resource.data.userId)); // Allow updates by owner (for stock)
     }
 
     /**
