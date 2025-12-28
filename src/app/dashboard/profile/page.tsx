@@ -1,25 +1,27 @@
 
 'use client';
-import { useState } from 'react';
+import { useState, useRef, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
-import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile } from 'firebase/auth';
+import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth, useStorage } from '@/firebase';
 import { doc } from 'firebase/firestore';
+import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import type { User as FirebaseUserType } from '@/docs/backend-types';
 
 import Header from '@/components/header';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Barcode, History, User as UserIcon, LogOut, LayoutDashboard } from 'lucide-react';
+import { Barcode, History, User as UserIcon, LogOut, LayoutDashboard, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { signOut } from 'firebase/auth';
+import { Progress } from '@/components/ui/progress';
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, { message: 'Current password is required.' }),
@@ -37,9 +39,14 @@ export default function ProfilePage() {
   const router = useRouter();
   const auth = useAuth();
   const firestore = useFirestore();
+  const storage = useStorage();
   const { toast } = useToast();
   
   const [isPasswordLoading, setPasswordLoading] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const userDocQuery = useMemoFirebase(() => {
     if (!firestore || !user) return null;
@@ -57,6 +64,71 @@ export default function ProfilePage() {
       await signOut(auth);
       router.push('/login');
     }
+  };
+
+  const onFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      if (file.size > 5 * 1024 * 1024) {
+          toast({
+              title: "File Too Large",
+              description: "Please select an image smaller than 5MB.",
+              variant: "destructive"
+          });
+          return;
+      }
+      setSelectedFile(file);
+      setPreviewUrl(URL.createObjectURL(file));
+    }
+  };
+
+  const handlePictureSave = () => {
+    if (!selectedFile || !user || !storage) return;
+
+    const filePath = `profile-pictures/${user.uid}/${selectedFile.name}`;
+    const storageRef = ref(storage, filePath);
+    const uploadTask = uploadBytesResumable(storageRef, selectedFile);
+
+    uploadTask.on(
+      'state_changed',
+      (snapshot) => {
+        const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+        setUploadProgress(progress);
+      },
+      (error) => {
+        console.error("Upload failed:", error);
+        toast({
+          title: "Upload Failed",
+          description: "Could not upload your profile picture. Please try again.",
+          variant: "destructive",
+        });
+        setUploadProgress(null);
+        setSelectedFile(null);
+        setPreviewUrl(null);
+      },
+      async () => {
+        try {
+          const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+          await updateProfile(user, { photoURL: downloadURL });
+
+          toast({
+            title: "Profile Picture Updated",
+            description: "Your new profile picture has been saved.",
+          });
+        } catch (error) {
+           console.error("Failed to update profile:", error);
+           toast({
+              title: "Update Failed",
+              description: "Could not save your new profile picture to your profile.",
+              variant: "destructive",
+           });
+        } finally {
+            setUploadProgress(null);
+            setSelectedFile(null);
+            setPreviewUrl(null);
+        }
+      }
+    );
   };
 
   const onSubmitPassword = async (data: PasswordFormValues) => {
@@ -145,11 +217,26 @@ export default function ProfilePage() {
                   </CardHeader>
                   <CardContent className="space-y-6">
                     <div className="flex flex-col items-center space-y-4">
-                        <div className="relative">
+                        <div className="relative group">
                             <Avatar className="h-32 w-32">
-                               <AvatarImage src={user.photoURL || undefined} />
+                               <AvatarImage src={previewUrl || user.photoURL || undefined} />
                                 <AvatarFallback className="text-4xl">{userData?.firstName?.charAt(0) || user.email?.charAt(0).toUpperCase()}</AvatarFallback>
                             </Avatar>
+                            <Button 
+                              variant="outline" 
+                              size="icon" 
+                              className="absolute bottom-1 right-1 h-8 w-8 rounded-full bg-background/80 group-hover:bg-background"
+                              onClick={() => fileInputRef.current?.click()}
+                            >
+                                <Upload className="h-4 w-4" />
+                            </Button>
+                            <Input 
+                                type="file" 
+                                ref={fileInputRef} 
+                                className="hidden" 
+                                accept="image/png, image/jpeg, image/gif"
+                                onChange={onFileChange}
+                            />
                         </div>
                         
                         <div className="text-center">
@@ -158,6 +245,21 @@ export default function ProfilePage() {
                         </div>
                     </div>
                      <div className="space-y-4 pt-4 border-t">
+                        {selectedFile && (
+                          <div className='space-y-2'>
+                            <Label>Picture Preview</Label>
+                            <p className='text-xs text-muted-foreground truncate'>New file: {selectedFile.name}</p>
+                            {uploadProgress !== null && <Progress value={uploadProgress} className="h-2" />}
+                            <div className='flex gap-2'>
+                                <Button onClick={handlePictureSave} disabled={uploadProgress !== null}>
+                                  {uploadProgress !== null ? 'Uploading...' : 'Save Picture'}
+                                </Button>
+                                <Button variant="ghost" onClick={() => { setSelectedFile(null); setPreviewUrl(null); }}>
+                                  Cancel
+                                </Button>
+                            </div>
+                          </div>
+                        )}
                         <div className="flex items-center space-x-4">
                           <Label className="w-24 text-muted-foreground">First Name</Label>
                           <span>{userData?.firstName}</span>
