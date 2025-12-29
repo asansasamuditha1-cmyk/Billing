@@ -13,65 +13,72 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    // This is the single source of truth for admin checks.
     function isAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
-    }
-    
-    function isCreatingOwnDoc(userId, role) {
-        let isCorrectRole = request.resource.data.role == role;
-        let isIdMatching = request.resource.data.id == userId;
-        return isOwner(userId) && isCorrectRole && isIdMatching;
+      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
-    // USER PROFILES
+    // USER DATA
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
-      allow create: if isCreatingOwnDoc(userId, 'user') || (isCreatingOwnDoc(userId, 'admin') && isAdmin());
-      // A user can update their own document.
+      // Only allow a user to update their own document.
       allow update: if isOwner(userId) || isAdmin();
+      // Only a user can create their own document.
+      allow create: if isOwner(userId);
       allow delete: if isAdmin();
     }
 
     // ADMIN ROLES
-    // This collection grants admin privileges. Existence of a doc means the user is an admin.
+    // This collection is the source of truth for admin privileges.
     match /roles_admin/{userId} {
       allow read: if isSignedIn();
       allow list, create, delete: if isAdmin();
-      allow update: if false; // Roles are granted/revoked by creating/deleting, not updating.
+      allow update: if false;
     }
 
     // PRODUCTS
     match /products/{productId} {
       allow read: if isSignedIn();
+      // Only admins can create or delete products.
       allow create, delete: if isAdmin();
-      // Allow stock updates by any user, and all updates by admins.
-      allow update: if isAdmin() || (isSignedIn() && request.resource.data.keys().hasOnly(['stock']));
+      // Any signed-in user can update stock (e.g., during a transaction),
+      // but only admins can update other product details.
+      allow update: if (isSignedIn() && request.resource.data.keys().hasOnly(['stock'])) || isAdmin();
     }
 
     // TRANSACTIONS
     match /transactions/{transactionId} {
-      allow get: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      // An admin can get any transaction. A user can only get their own.
+      allow get: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      // Only admins can list all transactions.
       allow list: if isAdmin();
+      // A user can only create a transaction for themselves.
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      // Only admins can delete transactions.
       allow delete: if isAdmin();
-      allow update: if false; // Transactions are immutable.
+      // Transactions are immutable once created.
+      allow update: if false;
     }
 
     // REGISTRATION LOGS
     match /registrationLogs/{logId} {
+      // Anyone can create a log entry (e.g., for failed attempts before auth).
+      allow create: if true;
+      // Only admins can read, list, or delete logs.
       allow read, list, delete: if isAdmin();
-      allow create: if true; // Allow anyone to create for logging failed attempts.
       allow update: if false;
     }
 
     // APP STATE (e.g., cash in drawer)
     match /app_state/{stateId} {
-        allow read, write: if isAdmin();
+      allow read, write: if isAdmin();
     }
-    
+
     // CASH DISCREPANCY LOGS
     match /cashDrawerLogs/{logId} {
+      // Any signed-in user can report a discrepancy.
       allow create: if isSignedIn();
+      // Only admins can manage the logs.
       allow read, list, delete: if isAdmin();
       allow update: if false;
     }
