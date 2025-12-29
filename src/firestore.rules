@@ -16,7 +16,7 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
-
+    
     function isCreatingOwnDoc(userId, role) {
         let isCorrectRole = request.resource.data.role == role;
         let isIdMatching = request.resource.data.id == userId;
@@ -27,14 +27,16 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isCreatingOwnDoc(userId, 'user') || (isCreatingOwnDoc(userId, 'admin') && isAdmin());
-      allow update: if isOwner(userId); // Corrected: Allow user to update their own document.
+      // A user can update their own document, and an admin can update any user document.
+      // This is crucial for the `lastLogin` update.
+      allow update: if isOwner(userId) || isAdmin();
       allow delete: if isAdmin();
     }
 
     // ADMIN ROLES
     // This collection grants admin privileges. Existence of a doc means the user is an admin.
     match /roles_admin/{userId} {
-      allow get: if isSignedIn();
+      allow read: if isSignedIn();
       allow list, create, delete: if isAdmin();
       allow update: if false; // Roles are granted/revoked by creating/deleting, not updating.
     }
@@ -58,7 +60,7 @@ service cloud.firestore {
 
     // REGISTRATION LOGS
     match /registrationLogs/{logId} {
-      allow get, list, delete: if isAdmin();
+      allow read, list, delete: if isAdmin();
       allow create: if true; // Allow anyone to create for logging failed attempts.
       allow update: if false;
     }
@@ -67,11 +69,11 @@ service cloud.firestore {
     match /app_state/{stateId} {
         allow read, write: if isAdmin();
     }
-
+    
     // CASH DISCREPANCY LOGS
     match /cashDrawerLogs/{logId} {
       allow create: if isSignedIn();
-      allow get, list, delete: if isAdmin();
+      allow read, list, delete: if isAdmin();
       allow update: if false;
     }
   }
