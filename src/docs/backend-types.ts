@@ -23,6 +23,7 @@ export interface Product {
   barcode: string;
   imageUrl: string;
   imageHint: string;
+  unit: 'units' | 'kg' | 'liters';
 }
 
 export interface Transaction {
@@ -33,12 +34,15 @@ export interface Transaction {
     name: string;
     price: number;
     quantity: number;
+    unit: string;
   }[];
   subtotal: number;
   discountAmount: number;
   total: number;
   paymentMethod: string;
   createdAt: string; // ISO 8601 format
+  cashTendered?: number;
+  changeDue?: number;
 }
 
 export interface RegistrationLog {

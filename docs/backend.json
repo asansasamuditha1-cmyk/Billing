@@ -1,195 +1,200 @@
 {
   "entities": {
-    "Product": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Product",
+    "User": {
+      "title": "User",
       "type": "object",
-      "description": "Represents a product sold in the supermarket.",
+      "description": "Represents a user within the SwiftPay Checkout system.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the product."
-        },
-        "name": {
-          "type": "string",
-          "description": "Name of the product."
-        },
-        "barcode": {
-          "type": "string",
-          "description": "The barcode of the product"
-        },
-        "description": {
-          "type": "string",
-          "description": "A short description of the product."
-        },
-        "price": {
-          "type": "number",
-          "description": "Price of the product."
-        },
-        "imageUrl": {
-          "type": "string",
-          "description": "URL of the product image."
-        },
-        "quantity": {
-          "type": "number",
-          "description": "The current amount of product in inventory."
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "barcode",
-        "price",
-        "quantity"
-      ]
-    },
-    "Transaction": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Transaction",
-      "type": "object",
-      "description": "Represents a single transaction at the supermarket.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the transaction."
-        },
-        "transactionDate": {
-          "type": "string",
-          "description": "Date and time of the transaction.",
-          "format": "date-time"
-        },
-        "totalAmount": {
-          "type": "number",
-          "description": "Total amount of the transaction."
-        },
-        "paymentMethod": {
-          "type": "string",
-          "description": "Payment method used for the transaction (e.g., cash, credit card)."
-        }
-      },
-      "required": [
-        "id",
-        "transactionDate",
-        "totalAmount",
-        "paymentMethod"
-      ]
-    },
-    "TransactionItem": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "TransactionItem",
-      "type": "object",
-      "description": "Represents an item within a transaction.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the transaction item."
-        },
-        "transactionId": {
-          "type": "string",
-          "description": "Reference to Transaction. (Relationship: Transaction 1:N TransactionItem)"
-        },
-        "productId": {
-          "type": "string",
-          "description": "Reference to Product. (Relationship: Product 1:N TransactionItem)"
-        },
-        "quantity": {
-          "type": "number",
-          "description": "Quantity of the product in this transaction item."
-        },
-        "itemPrice": {
-          "type": "number",
-          "description": "Price of this particular item"
-        },
-        "discount": {
-          "type": "number",
-          "description": "Discount applied to this item."
-        }
-      },
-      "required": [
-        "id",
-        "transactionId",
-        "productId",
-        "quantity",
-        "itemPrice"
-      ]
-    },
-    "Discount": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Discount",
-      "type": "object",
-      "description": "Represents a discount that can be applied to a product or transaction.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the discount."
-        },
-        "name": {
-          "type": "string",
-          "description": "Name of the discount."
-        },
-        "description": {
-          "type": "string",
-          "description": "A description of the discount."
-        },
-        "type": {
-          "type": "string",
-          "description": "Type of discount (e.g., percentage, fixed amount)."
-        },
-        "value": {
-          "type": "number",
-          "description": "Value of the discount."
-        },
-        "productId": {
-          "type": "string",
-          "description": "Reference to Product, if the discount is specific to a product. (Relationship: Discount 1:N Product)"
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "type",
-        "value"
-      ]
-    },
-    "UserProfile": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "UserProfile",
-      "type": "object",
-      "description": "Represents the profile information of a user.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the UserProfile entity."
+          "description": "Unique identifier for the user."
         },
         "username": {
           "type": "string",
-          "description": "Username of the user."
+          "description": "User's login username."
         },
         "email": {
           "type": "string",
-          "description": "Email address of the user.",
+          "description": "User's email address.",
           "format": "email"
         },
-        "profilePictureUrl": {
+        "firstName": {
           "type": "string",
-          "description": "URL of the user's profile picture."
+          "description": "User's first name."
+        },
+        "lastName": {
+          "type": "string",
+          "description": "User's last name."
+        },
+        "registrationDate": {
+          "type": "string",
+          "description": "Date and time the user registered.",
+          "format": "date-time"
+        },
+        "lastLogin": {
+          "type": "string",
+          "description": "Date and time of the user's last login.",
+          "format": "date-time"
+        },
+        "role": {
+          "type": "string",
+          "description": "Role of the user (e.g., 'admin', 'user')."
         }
       },
       "required": [
         "id",
         "username",
-        "email"
+        "email",
+        "firstName",
+        "lastName",
+        "registrationDate",
+        "role"
       ]
+    },
+    "Product": {
+      "title": "Product",
+      "type": "object",
+      "description": "Represents a product in the supermarket.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the product (e.g., barcode or SKU)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the product."
+        },
+        "price": {
+          "type": "number",
+          "description": "Price of the product."
+        },
+        "stock": {
+          "type": "number",
+          "description": "Current stock quantity."
+        },
+        "barcode": {
+          "type": "string",
+          "description": "The product's barcode."
+        },
+        "imageUrl": {
+            "type": "string",
+            "description": "URL of the product's image."
+        },
+        "imageHint": {
+            "type": "string",
+            "description": "Hint for AI image generation."
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["units", "kg", "liters"]
+        }
+      },
+      "required": ["id", "name", "price", "stock", "barcode", "imageUrl", "imageHint", "unit"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "type": "object",
+      "description": "Represents a completed sales transaction.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the transaction."
+        },
+        "userId": {
+          "type": "string",
+          "description": "ID of the user who processed the transaction."
+        },
+        "items": {
+          "type": "array",
+          "description": "List of items in the transaction.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "price": { "type": "number" },
+              "quantity": { "type": "number" }
+            },
+            "required": ["id", "name", "price", "quantity"]
+          }
+        },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "items", "subtotal", "total", "paymentMethod", "createdAt"]
+    },
+    "RegistrationLog": {
+        "title": "RegistrationLog",
+        "type": "object",
+        "description": "Logs user registration attempts.",
+        "properties": {
+            "id": {"type": "string"},
+            "userId": {"type": "string"},
+            "registrationTime": {"type": "string", "format": "date-time"},
+            "userAgent": {"type": "string"},
+            "successful": {"type": "boolean"},
+            "failureReason": {"type": "string"},
+            "attemptedEmail": {"type": "string"},
+            "isAdmin": {"type": "boolean"}
+        },
+        "required": ["id", "registrationTime", "userAgent", "successful", "attemptedEmail"]
+    },
+    "AppState": {
+        "title": "AppState",
+        "type": "object",
+        "properties": {
+            "initialCashInDrawer": {"type": "number"}
+        }
+    },
+    "CashDrawerLog": {
+        "title": "CashDrawerLog",
+        "type": "object",
+        "properties": {
+            "id": {"type": "string"},
+            "timestamp": {"type": "string", "format": "date-time"},
+            "userId": {"type": "string"},
+            "userEmail": {"type": "string"},
+            "expectedAmount": {"type": "number"},
+            "actualAmount": {"type": "number"},
+            "difference": {"type": "number"},
+            "notes": {"type": "string"}
+        },
+        "required": ["id", "timestamp", "userId", "userEmail", "expectedAmount", "actualAmount", "difference", "notes"]
     }
   },
   "auth": {
     "providers": [
-      "password",
-      "anonymous"
+      "password"
     ]
   },
   "firestore": {
     "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profile data. Includes the 'role' field for authorization."
+        }
+      },
+      {
+        "path": "/roles_admin/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Indicates admin privileges. The existence of a document implies the role."
+        }
+      },
       {
         "path": "/products/{productId}",
         "definition": {
@@ -197,13 +202,7 @@
           "schema": {
             "$ref": "#/backend/entities/Product"
           },
-          "description": "Stores product information. Accessible to all users for reading.",
-          "params": [
-            {
-              "name": "productId",
-              "description": "Unique identifier for the product."
-            }
-          ]
+          "description": "Stores product information. Admins can write, all users can read."
         }
       },
       {
@@ -213,68 +212,33 @@
           "schema": {
             "$ref": "#/backend/entities/Transaction"
           },
-          "description": "Stores transaction details.",
-          "params": [
-            {
-              "name": "transactionId",
-              "description": "Unique identifier for the transaction."
-            }
-          ]
+          "description": "Stores details of each completed transaction."
         }
       },
       {
-        "path": "/transactions/{transactionId}/transaction_items/{transactionItemId}",
+        "path": "/registrationLogs/{logId}",
         "definition": {
-          "entityName": "TransactionItem",
-          "schema": {
-            "$ref": "#/backend/entities/TransactionItem"
-          },
-          "description": "Stores transaction items for each transaction.",
-          "params": [
-            {
-              "name": "transactionId",
-              "description": "Unique identifier for the transaction."
-            },
-            {
-              "name": "transactionItemId",
-              "description": "Unique identifier for the transaction item."
-            }
-          ]
+            "entityName": "RegistrationLog",
+            "schema": { "$ref": "#/backend/entities/RegistrationLog" },
+            "description": "Logs all registration attempts for auditing."
         }
       },
       {
-        "path": "/discounts/{discountId}",
+        "path": "/app_state/{stateId}",
         "definition": {
-          "entityName": "Discount",
-          "schema": {
-            "$ref": "#/backend/entities/Discount"
-          },
-          "description": "Stores discount information.",
-          "params": [
-            {
-              "name": "discountId",
-              "description": "Unique identifier for the discount."
-            }
-          ]
+            "entityName": "AppState",
+            "schema": { "$ref": "#/backend/entities/AppState" },
+            "description": "Stores global application state like cash in drawer."
         }
       },
       {
-        "path": "/users/{userId}/profile",
+        "path": "/cashDrawerLogs/{logId}",
         "definition": {
-          "entityName": "UserProfile",
-          "schema": {
-            "$ref": "#/backend/entities/UserProfile"
-          },
-          "description": "Stores user profile information. Path-based ownership. Includes 'userId' in the path for authorization.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "Unique identifier for the user."
-            }
-          ]
+            "entityName": "CashDrawerLog",
+            "schema": { "$ref": "#/backend/entities/CashDrawerLog" },
+            "description": "Logs discrepancies in cash drawer for auditing."
         }
       }
-    ],
-    "reasoning": "The Firestore data structure is designed to support the SwiftPay Checkout application, focusing on product scanning, real-time bill calculation, discount application, payment processing, receipt generation, and inventory management. It incorporates user profiles with profile picture functionality. The structure prioritizes authorization independence and scalability.\n\n*   **Authorization Independence:** Achieved through path-based ownership for user-specific data and explicit modeling of roles.  No `get()` calls will be required in the security rules to validate access based on the requesting user.\n*   **QAPs Support:** The structure ensures secure `list` operations by segregating data based on access needs and using consistent naming conventions.\n\nThe `/users/{userId}/profile` collection stores user profile information. Products are stored in a global `/products` collection accessible for reading. Transactions are stored under `/transactions` collection. Each transaction has transaction items stored in a subcollection named `/transaction_items`. Discounts are stored under `/discounts` collection."
+    ]
   }
 }

@@ -1,3 +1,4 @@
+
 rules_version = '2';
 
 service cloud.firestore {
@@ -14,15 +15,16 @@ service cloud.firestore {
 
     // This is the single source of truth for admin checks.
     function isAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
     // USER DATA
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId);
       // Allow a user to update their own doc, or an admin to update any user doc.
       allow update: if isOwner(userId) || isAdmin();
+      // Only a user can create their own document.
+      allow create: if isOwner(userId);
       allow delete: if isAdmin();
     }
 
