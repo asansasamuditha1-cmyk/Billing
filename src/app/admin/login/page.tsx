@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState } from 'react';
@@ -84,7 +83,7 @@ export default function AdminLoginPage() {
       }
       
       const userDocRef = doc(firestore, 'users', user.uid);
-      await setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
+      setDocumentNonBlocking(userDocRef, { lastLogin: serverTimestamp() }, { merge: true });
 
       toast({
         title: 'Admin Login Successful',
@@ -178,5 +177,3 @@ export default function AdminLoginPage() {
     </div>
   );
 }
-
-    

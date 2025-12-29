@@ -33,7 +33,6 @@ export default function DashboardPage() {
             const adminDoc = await getDoc(adminDocRef);
             if (adminDoc.exists()) {
                 setIsAdmin(true);
-                router.push('/admin/dashboard');
             } else {
                 setIsAdmin(false);
             }
@@ -45,6 +44,12 @@ export default function DashboardPage() {
       checkAdmin();
     }
   }, [user, isUserLoading, router, firestore]);
+  
+  useEffect(() => {
+    if (isAdmin) {
+      router.push('/admin/dashboard');
+    }
+  }, [isAdmin, router]);
 
   const handleLogout = async () => {
     if (auth) {

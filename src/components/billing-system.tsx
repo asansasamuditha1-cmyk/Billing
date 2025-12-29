@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -18,10 +17,9 @@ import { type Product } from '@/lib/products';
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { useCollection, useFirestore, useMemoFirebase, useUser, addDocumentNonBlocking } from '@/firebase';
-import { collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { Alert, AlertTitle, AlertDescription } from './ui/alert';
-import { Html5QrcodeScanner, Html5Qrcode } from 'html5-qrcode';
+import { useCollection, useFirestore, useMemoFirebase, useUser, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { collection, doc, serverTimestamp } from 'firebase/firestore';
+import { Html5QrcodeScanner } from 'html5-qrcode';
 
 export type CartItem = Product & { quantity: number };
 
@@ -39,7 +37,6 @@ type Transaction = {
 };
 
 const BARCODE_SCANNER_ID = "barcode-scanner-container";
-
 
 export default function BillingSystem() {
   const { user } = useUser();
@@ -61,25 +58,12 @@ export default function BillingSystem() {
   const [barcodeInputValue, setBarcodeInputValue] = useState('');
   const [isCameraScannerOpen, setCameraScannerOpen] = useState(false);
   const receiptRef = useRef<HTMLDivElement>(null);
-  
+  const scannerRef = useRef<Html5QrcodeScanner | null>(null);
 
   const selectedProductInfo = useMemo(() => {
     if (!manualProductId || !products) return null;
     return products.find(p => p.id === manualProductId) || null;
   }, [manualProductId, products]);
-
-  const remainingStock = useMemo(() => {
-    if (!selectedProductInfo) return null;
-    const itemInCart = cart.find(item => item.id === selectedProductInfo.id);
-    const dbStock = selectedProductInfo.stock;
-    const cartQuantity = itemInCart?.quantity || 0;
-    return dbStock - cartQuantity;
-  }, [selectedProductInfo, cart]);
-
-  const availableStockForSelection = useMemo(() => {
-    if (!selectedProductInfo) return null;
-    return selectedProductInfo.stock;
-  }, [selectedProductInfo]);
 
   const addToCart = useCallback((productId: string, quantity: number) => {
     if (!products) return false;
@@ -96,7 +80,7 @@ export default function BillingSystem() {
     if (requestedTotalQuantity > productToAdd.stock) {
         toast({
             title: "Insufficient Stock",
-            description: `Only ${productToAdd.stock} ${productToAdd.unit} of ${productToAdd.name} available.`,
+            description: `Only ${productToAdd.stock} ${productToAdd.unit || 'units'} of ${productToAdd.name} available.`,
             variant: "destructive",
         });
         return false;
@@ -112,63 +96,47 @@ export default function BillingSystem() {
     
     toast({
         title: "Item Added",
-        description: `${quantity} ${productToAdd.unit} of ${productToAdd.name} has been added to the cart.`,
+        description: `${quantity} ${productToAdd.unit || 'units'} of ${productToAdd.name} has been added to the cart.`,
     });
     return true;
   }, [products, cart, toast]);
 
   useEffect(() => {
     if (isCameraScannerOpen) {
-      // Defer scanner initialization to ensure the container element is in the DOM
-      const timer = setTimeout(() => {
-        try {
-          const scanner = new Html5QrcodeScanner(
-            BARCODE_SCANNER_ID,
-            { fps: 10, qrbox: 250 },
-            /* verbose= */ false
-          );
-
-          const onScanSuccess = (decodedText: string, decodedResult: any) => {
-            if (addToCart(decodedText, 1)) {
-              scanner.clear().then(() => {
-                setCameraScannerOpen(false);
-              }).catch(error => {
-                console.error("Failed to clear scanner", error);
-                setCameraScannerOpen(false); // Close even if clear fails
-              });
-            }
-          };
-
-          const onScanFailure = (error: any) => {
-            // Ignore scan failures, they happen often.
-          };
-
-          scanner.render(onScanSuccess, onScanFailure);
-
-          // Cleanup function
-          return () => {
-             // Check if scanner is still active before trying to clear
-             if (scanner && scanner.getState()) {
-                scanner.clear().catch(error => {
-                  // This can throw an error if the component is already unmounted, so we can often ignore it.
-                  console.error("Failed to clear scanner on cleanup", error);
-                });
-            }
-          };
-        } catch (error) {
-          console.error("Error initializing scanner: ", error);
-          toast({
-            title: "Scanner Error",
-            description: "Could not initialize the barcode scanner.",
-            variant: "destructive",
-          });
-          setCameraScannerOpen(false);
+      const startScanner = () => {
+        if (!document.getElementById(BARCODE_SCANNER_ID)) {
+          console.error("Scanner container not found");
+          return;
         }
-      }, 100); // A small delay is often enough for the DOM to update
+        if (scannerRef.current) return; // Already initialized
 
+        const scanner = new Html5QrcodeScanner(
+          BARCODE_SCANNER_ID,
+          { fps: 10, qrbox: 250 },
+          false
+        );
+        scannerRef.current = scanner;
+
+        const onScanSuccess = (decodedText: string) => {
+          if (addToCart(decodedText, 1)) {
+            setCameraScannerOpen(false);
+          }
+        };
+
+        scanner.render(onScanSuccess, () => {});
+      };
+      // Delay to ensure the dialog is fully rendered
+      const timer = setTimeout(startScanner, 100);
       return () => clearTimeout(timer);
+    } else {
+      if (scannerRef.current) {
+        scannerRef.current.clear().catch(error => {
+          console.error("Failed to clear scanner:", error);
+        });
+        scannerRef.current = null;
+      }
     }
-  }, [isCameraScannerOpen, addToCart, toast]);
+  }, [isCameraScannerOpen, addToCart]);
 
 
   const handleBarcodeSubmit = (e: React.FormEvent) => {
@@ -254,7 +222,6 @@ export default function BillingSystem() {
       toast({
         title: "Discount Applied",
         description: `${value}% discount has been successfully applied.`,
-        variant: 'default',
       });
     } else {
       toast({
@@ -293,19 +260,10 @@ export default function BillingSystem() {
     }
 
     for (const item of cart) {
-        const liveProduct = products.find(p => p.id === item.id);
-        if (!liveProduct || item.quantity > liveProduct.stock) {
-            toast({
-                title: "Stock Changed",
-                description: `Someone just bought ${item.name}. Only ${liveProduct?.stock || 0} left. Please adjust the cart.`,
-                variant: "destructive"
-            });
-            setPaymentDialogOpen(false);
-            resetPaymentState();
-            return;
-        }
+        const productRef = doc(firestore, 'products', item.id);
+        const newStock = item.stock - item.quantity;
+        updateDocumentNonBlocking(productRef, { stock: newStock });
     }
-
 
     const transactionData: Transaction = {
       userId: user.uid,
@@ -323,15 +281,6 @@ export default function BillingSystem() {
     
     const transactionsRef = collection(firestore, 'transactions');
     addDocumentNonBlocking(transactionsRef, transactionData);
-
-    cart.forEach(item => {
-        const productRef = doc(firestore, 'products', item.id);
-        const productData = products.find(p => p.id === item.id);
-        if (productData) {
-            const newStock = productData.stock - item.quantity;
-            updateDoc(productRef, { stock: newStock });
-        }
-    });
 
     setLastTransaction(transactionData);
     setView('receipt');
@@ -521,10 +470,10 @@ export default function BillingSystem() {
                 </Select>
               </div>
               
-              {remainingStock !== null && (
+              {selectedProductInfo && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Package className="h-4 w-4" />
-                    <span>{remainingStock} {selectedProductInfo?.unit} remaining</span>
+                    <span>{selectedProductInfo.stock - (cart.find(i => i.id === selectedProductInfo.id)?.quantity || 0)} {selectedProductInfo?.unit} remaining</span>
                 </div>
               )}
 
@@ -592,8 +541,7 @@ export default function BillingSystem() {
                     Point your camera at a product barcode.
                 </DialogDescription>
             </DialogHeader>
-            <div id={BARCODE_SCANNER_ID} className="relative w-full aspect-video bg-black rounded-md overflow-hidden">
-               {/* The barcode scanner library will mount its UI here. */}
+            <div id={BARCODE_SCANNER_ID} className="w-full aspect-video bg-black rounded-md overflow-hidden">
             </div>
         </DialogContent>
       </Dialog>
@@ -679,5 +627,3 @@ export default function BillingSystem() {
     </>
   );
 }
-
-    

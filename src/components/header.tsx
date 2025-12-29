@@ -1,5 +1,5 @@
 'use client';
-import { ShoppingBasket, LogOut, User as UserIcon, Languages, Settings, LayoutDashboard } from 'lucide-react';
+import { ShoppingBasket, LogOut, Settings, LayoutDashboard, Languages } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth, useUser } from '@/firebase';
 import { signOut } from 'firebase/auth';
@@ -34,10 +34,10 @@ export default function Header() {
   };
 
   return (
-    <header className="bg-card/80 backdrop-blur-sm border-b border-border shadow-sm sticky top-0 z-40">
+    <header className="bg-card/80 backdrop-blur-sm border-b border-border shadow-sm sticky top-0 z-40 no-print">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => router.push('/dashboard')}>
+          <div className="flex items-center gap-3 cursor-pointer" onClick={() => router.push('/')}>
             <ShoppingBasket className="h-7 w-7 text-primary" />
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               {t('swiftpay_checkout')}

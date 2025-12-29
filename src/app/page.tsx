@@ -27,33 +27,42 @@ export default function Home() {
       getDoc(adminDocRef).then(adminDoc => {
         if (adminDoc.exists()) {
           setAuthStatus('admin');
-          router.push('/admin/dashboard');
         } else {
           setAuthStatus('user');
         }
       }).catch(() => {
-        // If there's an error (e.g. permissions), assume not admin for safety
         setAuthStatus('user');
       });
     }
   }, [user, isUserLoading, router, firestore]);
 
-  if (authStatus !== 'user') {
+  if (authStatus === 'loading') {
     return (
       <div className="flex h-screen items-center justify-center no-print">
         <div>Loading...</div>
       </div>
     );
   }
+  
+  if (authStatus === 'admin') {
+      router.push('/admin/dashboard');
+      return (
+        <div className="flex h-screen items-center justify-center no-print">
+          <div>Redirecting to admin dashboard...</div>
+        </div>
+      );
+  }
 
-  return (
-    <div className="min-h-screen bg-background text-foreground">
-      <Header />
-      <main className="px-4 py-6 sm:px-6 lg:px-8 no-print">
-        <BillingSystem />
-      </main>
-    </div>
-  );
+  if (authStatus === 'user') {
+    return (
+      <div className="min-h-screen bg-background text-foreground">
+        <Header />
+        <main className="px-4 py-6 sm:px-6 lg:px-8 no-print">
+          <BillingSystem />
+        </main>
+      </div>
+    );
+  }
+
+  return null;
 }
-
-    

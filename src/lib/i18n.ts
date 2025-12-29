@@ -13,7 +13,7 @@ i18n
     debug: process.env.NODE_ENV === 'development',
     fallbackLng: 'en',
     interpolation: {
-      escapeValue: false, // React already safes from xss
+      escapeValue: false,
     },
     resources: {
       en: {
