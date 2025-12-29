@@ -20,7 +20,7 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { doc, serverTimestamp, writeBatch, collection } from 'firebase/firestore';
-import { useAuth, useFirestore } from '@/firebase';
+import { useAuth, useFirestore, addDocumentNonBlocking } from '@/firebase';
 
 const registerSchema = z
   .object({
@@ -113,9 +113,6 @@ export default function AdminRegisterPage() {
       router.push('/admin/dashboard');
 
     } catch (error: any) {
-      console.error('Admin Registration Error:', error);
-      
-      const failLogRef = doc(collection(firestore, 'registrationLogs'));
       const failLogData = {
         registrationTime: serverTimestamp(),
         userAgent: navigator.userAgent,
@@ -124,22 +121,18 @@ export default function AdminRegisterPage() {
         attemptedEmail: data.email,
         isAdmin: true,
       };
+      
+      addDocumentNonBlocking(collection(firestore, 'registrationLogs'), failLogData);
 
-      try {
-        const failBatch = writeBatch(firestore);
-        failBatch.set(failLogRef, failLogData);
-        await failBatch.commit();
-      } catch (logError) {
-        console.error("Failed to write failure log:", logError);
+      let description = 'An unexpected error occurred. Please try again.';
+      if (error.code === 'auth/email-already-in-use') {
+        description = 'This email address is already registered. Please use a different email.';
       }
-
+      
       toast({
         variant: 'destructive',
         title: 'Admin Registration Failed',
-        description:
-          error.code === 'auth/email-already-in-use'
-            ? 'This email is already registered.'
-            : 'An unexpected error occurred. Please try again.',
+        description,
       });
     } finally {
       setIsLoading(false);
